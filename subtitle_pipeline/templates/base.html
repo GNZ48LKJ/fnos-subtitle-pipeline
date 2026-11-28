@@ -6,7 +6,7 @@
     <meta name="csrf-token" content="{{ csrf_token }}">
     <meta name="color-scheme" content="light dark">
     <title>{% block title %}字幕流水线{% endblock %}</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=2.0.0">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=2.0.1">
   </head>
   <body class="app-body">
     {% if current_user %}
@@ -84,7 +84,7 @@
               </form>
             </div>
             <div class="sidebar-version">
-              <span>v2.0.0</span>
+              <span>v2.0.1</span>
               <span class="version-dot"></span>
               <span>fnOS / local</span>
             </div>
@@ -150,6 +150,6 @@
     </dialog>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    <script src="{{ url_for('static', filename='app.js') }}?v=2.0.0" defer></script>
+    <script src="{{ url_for('static', filename='app.js') }}?v=2.0.1" defer></script>
   </body>
 </html>
