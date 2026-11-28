@@ -40,6 +40,25 @@ def _json_error(message: str, status: int = 400) -> tuple[Any, int]:
     return jsonify({"ok": False, "error": message}), status
 
 
+def _probe_llm(*, base_url: str, api_key: str, model: str, timeout: int) -> str:
+    client = OpenAICompatibleClient(
+        base_url=base_url,
+        api_key=api_key,
+        timeout=timeout,
+        retries=0,
+    )
+    try:
+        return client.chat(
+            [{"role": "user", "content": "只回复 OK，不要输出其他内容。"}],
+            model=model,
+            temperature=0,
+            max_tokens=32,
+            json_mode=False,
+        )
+    finally:
+        client.close()
+
+
 def _secure_equal(left: str, right: str) -> bool:
     return secrets.compare_digest(left.encode("utf-8"), right.encode("utf-8"))
 
@@ -489,25 +508,45 @@ def create_app(config: Config, *, start_worker: bool = True) -> Flask:
     def api_test_llm() -> Any:
         try:
             current = store.effective_config()
-            client = OpenAICompatibleClient(
+            reply = _probe_llm(
                 base_url=current.llm_base_url,
                 api_key=current.llm_api_key,
                 timeout=min(current.api_timeout, 90),
-                retries=0,
+                model=current.llm_model,
             )
-            try:
-                reply = client.chat(
-                    [{"role": "user", "content": "只回复 OK，不要输出其他内容。"}],
-                    model=current.llm_model,
-                    temperature=0,
-                    max_tokens=32,
-                    json_mode=False,
-                )
-            finally:
-                client.close()
-            return jsonify({"ok": True, "message": reply[:200]})
+            return jsonify(
+                {
+                    "ok": True,
+                    "message": reply[:200],
+                    "model": current.llm_model,
+                }
+            )
         except Exception as exc:
-            return _json_error(f"LLM 测试失败：{exc}", 502)
+            return _json_error(f"主 LLM 测试失败：{exc}", 502)
+
+    @app.post("/api/test/llm/fallback")
+    @login_required
+    def api_test_llm_fallback() -> Any:
+        try:
+            current = store.effective_config()
+            if not current.llm_fallback_model.strip():
+                return _json_error("未配置备用模型，请先填写备用模型并保存设置。")
+            reply = _probe_llm(
+                base_url=current.llm_fallback_base_url,
+                api_key=current.llm_fallback_api_key,
+                timeout=min(current.api_timeout, 90),
+                model=current.llm_fallback_model,
+            )
+            return jsonify(
+                {
+                    "ok": True,
+                    "message": reply[:200],
+                    "model": current.llm_fallback_model,
+                    "enabled": current.llm_fallback_enabled,
+                }
+            )
+        except Exception as exc:
+            return _json_error(f"备用 LLM 测试失败：{exc}", 502)
 
     @app.post("/api/test/asr")
     @login_required

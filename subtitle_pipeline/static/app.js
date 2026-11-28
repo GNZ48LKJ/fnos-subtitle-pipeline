@@ -747,6 +747,7 @@
     if (!form) return;
     const message = document.getElementById("settings-message");
     const llmButton = document.getElementById("btn-test-llm");
+    const fallbackButton = document.getElementById("btn-test-llm-fallback");
     const asrButton = document.getElementById("btn-test-asr");
 
     form.addEventListener("submit", async (event) => {
@@ -770,19 +771,32 @@
       }
     });
 
-    llmButton?.addEventListener("click", async () => {
-      llmButton.disabled = true;
-      if (message) message.textContent = "正在测试 LLM...";
+    async function runLlmTest(button, label, endpoint) {
+      if (!button) return;
+      button.disabled = true;
+      if (message) message.textContent = `正在测试${label}...`;
       try {
-        const result = await api("/api/test/llm", { method: "POST" });
-        if (message) message.textContent = `LLM 可用：${result.message || "OK"}`;
-        showToast("LLM 测试通过");
+        const result = await api(endpoint, { method: "POST" });
+        const model = result.model ? `（${result.model}）` : "";
+        const disabledNote = result.enabled === false ? "；自动切换当前未启用" : "";
+        if (message) {
+          message.textContent = `${label}可用${model}：${result.message || "OK"}${disabledNote}`;
+        }
+        showToast(`${label}测试通过`);
       } catch (error) {
         if (message) message.textContent = error.message;
         showToast(error.message, true);
       } finally {
-        llmButton.disabled = false;
+        button.disabled = false;
       }
+    }
+
+    llmButton?.addEventListener("click", () => {
+      runLlmTest(llmButton, "主 LLM", "/api/test/llm");
+    });
+
+    fallbackButton?.addEventListener("click", () => {
+      runLlmTest(fallbackButton, "备用 LLM", "/api/test/llm/fallback");
     });
 
     asrButton?.addEventListener("click", async () => {

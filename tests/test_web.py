@@ -5,6 +5,7 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from subtitle_pipeline.config import Config
 from subtitle_pipeline.web import create_app
@@ -22,6 +23,9 @@ def make_config(root: Path) -> Config:
             "LLM_BASE_URL": "http://127.0.0.1:9/v1",
             "LLM_API_KEY": "llm-key",
             "LLM_MODEL": "deepseek-chat",
+            "LLM_FALLBACK_BASE_URL": "https://fallback.example/v1",
+            "LLM_FALLBACK_API_KEY": "fallback-key",
+            "LLM_FALLBACK_MODEL": "fallback-model",
             "WEB_USERNAME": "admin",
             "WEB_PASSWORD": "correct horse battery staple",
             "WEB_SECRET_KEY": "test-secret",
@@ -193,6 +197,28 @@ class WebTests(unittest.TestCase):
         data = response.get_json()["data"]
         self.assertEqual(data["asr_provider"], "aliyun")
         self.assertEqual(data["asr_model"], "qwen-audio-3.1-asr-flash-filetrans")
+
+    @patch("subtitle_pipeline.web.OpenAICompatibleClient")
+    def test_fallback_llm_probe_uses_fallback_config(self, client_class) -> None:
+        self.login()
+        client = client_class.return_value
+        client.chat.return_value = "OK"
+        response = self.client.post(
+            "/api/test/llm/fallback",
+            headers={"X-CSRF-Token": self.session_csrf()},
+        )
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        payload = response.get_json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["model"], "fallback-model")
+        self.assertEqual(payload["message"], "OK")
+
+        client_class.assert_called_once()
+        client_args = client_class.call_args.kwargs
+        self.assertEqual(client_args["base_url"], "https://fallback.example/v1")
+        self.assertEqual(client_args["api_key"], "fallback-key")
+        self.assertEqual(client.chat.call_args.kwargs["model"], "fallback-model")
+        client.close.assert_called_once()
 
 
 if __name__ == "__main__":

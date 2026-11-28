@@ -321,9 +321,12 @@
 
     <div class="form-actions">
       <button class="btn btn-primary" type="submit">保存设置</button>
-      <button id="btn-test-llm" class="btn" type="button">测试 LLM</button>
+      <button id="btn-test-llm" class="btn" type="button">测试主 LLM</button>
+      <button id="btn-test-llm-fallback" class="btn" type="button">测试备用 LLM</button>
       <button id="btn-test-asr" class="btn" type="button">测试 ASR</button>
-      <span id="settings-message" class="form-message" role="status" aria-live="polite"></span>
+      <span id="settings-message" class="form-message" role="status" aria-live="polite">
+        测试读取已保存配置，修改后请先保存。
+      </span>
     </div>
   </form>
 {% endblock %}

@@ -182,14 +182,14 @@ class SettingsStore:
             and not os.environ.get("LLM_FALLBACK_API_KEY")
         ):
             changes["llm_fallback_api_key"] = changes.get(
-                "llm_api_key", self.base_config.llm_api_key
+                "llm_api_key", self.base_config.llm_fallback_api_key
             )
         if (
             "LLM_FALLBACK_BASE_URL" not in self.overrides
             and not os.environ.get("LLM_FALLBACK_BASE_URL")
         ):
             changes["llm_fallback_base_url"] = changes.get(
-                "llm_base_url", self.base_config.llm_base_url
+                "llm_base_url", self.base_config.llm_fallback_base_url
             )
 
         return replace(self.base_config, **changes)
