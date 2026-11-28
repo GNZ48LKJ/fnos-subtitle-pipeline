@@ -18,6 +18,7 @@ class Cloud115Tests(unittest.TestCase):
             cloud.mkdir()
             watch.mkdir()
             (cloud / "movie.mp4").write_bytes(b"x" * 200)
+            (cloud / "series").mkdir()
             config = Config.from_env(
                 {
                     "WATCH_DIR": str(watch),
@@ -32,6 +33,9 @@ class Cloud115Tests(unittest.TestCase):
             manager = Cloud115Manager(config)
             listing = manager.list_dir("")
             self.assertTrue(any(entry["name"] == "movie.mp4" for entry in listing["entries"]))
+            self.assertIsNone(listing["parent"])
+            sub = manager.list_dir("series")
+            self.assertEqual(sub["parent"], "")
             manager.start()
             jobs = manager.enqueue(["movie.mp4"], watch)
             self.assertEqual(len(jobs), 1)

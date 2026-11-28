@@ -11,7 +11,7 @@
         </p>
       </div>
       <div class="actions">
-        <a class="btn" href="{{ url_for('settings_page') }}">配置 115 目录</a>
+        <a class="btn" href="{{ url_for('settings_page') }}">配置网盘目录</a>
         <button id="cloud115-refresh" class="btn" type="button">刷新</button>
       </div>
     </section>
@@ -28,15 +28,20 @@
           <h2>目录</h2>
           <p class="muted">只显示目录和视频文件；隐藏文件会忽略。</p>
         </div>
-        <span id="cloud115-root-label" class="badge badge-muted">{{ settings.cloud_mount_root or "未配置" }}</span>
+        <div class="cloud-head-meta">
+          <span id="cloud115-root-label" class="badge badge-muted">{{ settings.cloud_mount_root or "未配置" }}</span>
+          <span id="cloud115-selected-badge" class="badge badge-muted">0 个已选</span>
+        </div>
       </div>
-      <div class="fs-toolbar">
-        <button id="cloud115-up" class="btn btn-sm" type="button">上一级</button>
-        <code id="cloud115-path" class="fs-path">根目录</code>
+      <div class="cloud-toolbar">
+        <button id="cloud115-up" class="btn btn-sm" type="button" disabled>↑ 上一级</button>
+        <nav id="cloud115-breadcrumb" class="breadcrumb" aria-label="目录路径">
+          <button class="crumb is-current" type="button">根目录</button>
+        </nav>
       </div>
-      <div id="cloud115-list" class="fs-list" aria-live="polite"></div>
+      <div id="cloud115-list" class="fs-list cloud-list" aria-live="polite"></div>
       <div class="form-actions">
-        <button id="cloud115-queue" class="btn btn-primary" type="button">下载并处理选中文件</button>
+        <button id="cloud115-queue" class="btn btn-primary" type="button" disabled>下载并加入字幕队列</button>
         <span id="cloud115-selected" class="form-message">未选择文件</span>
       </div>
     </section>

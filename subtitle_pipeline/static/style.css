@@ -699,6 +699,116 @@ code {
   overflow-y: auto;
 }
 
+.cloud-head-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.cloud-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  min-width: 0;
+}
+
+.crumb {
+  min-width: 0;
+  max-width: 220px;
+  overflow: hidden;
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crumb:hover {
+  background: var(--primary-soft);
+}
+
+.crumb.is-current {
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.crumb-sep {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.cloud-list {
+  margin-top: 10px;
+  padding: 0;
+}
+
+.cloud-list .fs-row {
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+
+.cloud-list .fs-row:last-child {
+  border-bottom: 0;
+}
+
+.cloud-list .fs-row > .fs-name:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cloud-list input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--primary);
+}
+
+.loading-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 94px;
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--line);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 700ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}
+
 .fs-row {
   display: flex;
   align-items: center;
@@ -987,6 +1097,15 @@ code {
   .path-list > div {
     grid-template-columns: 1fr;
     gap: 2px;
+  }
+
+  .cloud-toolbar {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .breadcrumb {
+    width: 100%;
   }
 
   .status-pill {

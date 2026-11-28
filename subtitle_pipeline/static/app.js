@@ -15,8 +15,10 @@
   };
   const cloudState = {
     path: "",
-    parent: "",
+    parent: null,
     selected: new Set(),
+    requestSeq: 0,
+    loading: false,
   };
 
   function showToast(message, isError = false) {
@@ -31,17 +33,31 @@
   }
 
   async function api(path, options = {}) {
-    const headers = new Headers(options.headers || {});
+    const { timeoutMs = 120000, ...fetchOptions } = options;
+    const headers = new Headers(fetchOptions.headers || {});
     headers.set("Accept", "application/json");
     headers.set("X-CSRF-Token", csrfToken);
-    if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) {
+    if (fetchOptions.body && !(fetchOptions.body instanceof FormData) && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
-    const response = await fetch(path, {
-      ...options,
-      headers,
-      credentials: "same-origin",
-    });
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    let response;
+    try {
+      response = await fetch(path, {
+        ...fetchOptions,
+        headers,
+        credentials: "same-origin",
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (error.name === "AbortError") {
+        throw new Error("请求超时，请刷新后重试");
+      }
+      throw error;
+    } finally {
+      window.clearTimeout(timer);
+    }
     let payload = null;
     try {
       payload = await response.json();
@@ -296,26 +312,68 @@
 
   function cloudSelectedLabel() {
     const label = document.getElementById("cloud115-selected");
-    if (!label) return;
-    label.textContent = cloudState.selected.size
-      ? `已选择 ${cloudState.selected.size} 个文件`
-      : "未选择文件";
+    const badge = document.getElementById("cloud115-selected-badge");
+    const queueButton = document.getElementById("cloud115-queue");
+    const count = cloudState.selected.size;
+    if (label) {
+      label.textContent = count ? `已选择 ${count} 个文件` : "未选择文件";
+    }
+    if (badge) {
+      badge.textContent = `${count} 个已选`;
+      badge.className = `badge ${count ? "badge-blue" : "badge-muted"}`;
+    }
+    if (queueButton) {
+      queueButton.disabled = count === 0 || cloudState.loading;
+    }
+  }
+
+  function renderCloudBreadcrumb(path) {
+    const breadcrumb = document.getElementById("cloud115-breadcrumb");
+    if (!breadcrumb) return;
+    breadcrumb.replaceChildren();
+    const rootButton = document.createElement("button");
+    rootButton.type = "button";
+    rootButton.className = `crumb${path ? "" : " is-current"}`;
+    rootButton.textContent = "根目录";
+    rootButton.addEventListener("click", () => loadCloud115(""));
+    breadcrumb.appendChild(rootButton);
+    if (!path) return;
+    let cumulative = "";
+    for (const part of path.split("/").filter(Boolean)) {
+      cumulative = cumulative ? `${cumulative}/${part}` : part;
+      breadcrumb.appendChild(makeElement("span", "crumb-sep", "/"));
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "crumb";
+      button.textContent = part;
+      button.addEventListener("click", () => loadCloud115(cumulative));
+      breadcrumb.appendChild(button);
+    }
   }
 
   async function loadCloud115(path = "") {
     const list = document.getElementById("cloud115-list");
     if (!list) return;
-    list.replaceChildren(makeElement("div", "fs-empty", "加载中..."));
+    const seq = ++cloudState.requestSeq;
+    cloudState.loading = true;
+    cloudSelectedLabel();
+    list.setAttribute("aria-busy", "true");
+    const loading = document.createElement("div");
+    loading.className = "fs-empty loading-state";
+    loading.appendChild(makeElement("span", "spinner"));
+    loading.appendChild(document.createTextNode(" 加载目录..."));
+    list.replaceChildren(loading);
     try {
       const query = new URLSearchParams();
       if (path) query.set("path", path);
-      const data = await api(`/api/115/list?${query.toString()}`);
+      const data = await api(`/api/115/list?${query.toString()}`, { timeoutMs: 30000 });
+      if (seq !== cloudState.requestSeq) return;
       cloudState.path = data.path || "";
-      cloudState.parent = data.parent || "";
-      setText("cloud115-path", data.path || "根目录");
+      cloudState.parent = data.parent === undefined ? null : data.parent;
       setText("cloud115-root-label", data.root || "未配置");
+      renderCloudBreadcrumb(cloudState.path);
       const upButton = document.getElementById("cloud115-up");
-      if (upButton) upButton.disabled = !data.parent;
+      if (upButton) upButton.disabled = cloudState.parent === null;
       list.replaceChildren();
       if (!Array.isArray(data.entries) || data.entries.length === 0) {
         list.appendChild(makeElement("div", "fs-empty", "这个目录里没有目录或视频文件"));
@@ -353,8 +411,15 @@
         list.appendChild(row);
       }
     } catch (error) {
+      if (seq !== cloudState.requestSeq) return;
       list.replaceChildren(makeElement("div", "fs-empty", error.message));
       showToast(error.message, true);
+    } finally {
+      if (seq === cloudState.requestSeq) {
+        cloudState.loading = false;
+        list.removeAttribute("aria-busy");
+        cloudSelectedLabel();
+      }
     }
   }
 
@@ -401,11 +466,13 @@
     const page = document.getElementById("cloud115-page");
     const root = page.dataset.root || "";
     if (!root) return;
+    cloudSelectedLabel();
     loadCloud115("");
     loadCloud115Jobs();
     document.getElementById("cloud115-refresh")?.addEventListener("click", () => loadCloud115(cloudState.path));
     document.getElementById("cloud115-up")?.addEventListener("click", () => {
-      if (cloudState.parent !== undefined) loadCloud115(cloudState.parent);
+      if (cloudState.parent === null) return;
+      loadCloud115(cloudState.parent);
     });
     document.getElementById("cloud115-queue")?.addEventListener("click", async () => {
       if (cloudState.selected.size === 0) {

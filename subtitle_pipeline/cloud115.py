@@ -77,7 +77,7 @@ class Cloud115Manager:
             raise ValueError("路径越界")
         if not current.is_dir():
             raise ValueError("不是目录")
-        parent = ""
+        parent: str | None = None
         if current != root:
             parent = str(current.parent.relative_to(root)).replace("\\", "/")
             if parent == ".":
