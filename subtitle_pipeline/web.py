@@ -73,6 +73,7 @@ def create_app(config: Config, *, start_worker: bool = True) -> Flask:
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=config.web_cookie_secure,
         MAX_CONTENT_LENGTH=1024 * 1024,
+        SEND_FILE_MAX_AGE_DEFAULT=0,
     )
 
     store = SettingsStore(config.state_dir, fallback_config=config)
@@ -141,6 +142,8 @@ def create_app(config: Config, *, start_worker: bool = True) -> Flask:
 
     @app.after_request
     def security_headers(response: Any) -> Any:
+        if response.mimetype == "text/html":
+            response.headers["Cache-Control"] = "no-store"
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "same-origin")

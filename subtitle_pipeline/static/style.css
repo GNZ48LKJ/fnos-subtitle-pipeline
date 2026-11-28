@@ -717,6 +717,11 @@ code {
   background: var(--surface-2);
 }
 
+.cloud-toolbar .btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
 .breadcrumb {
   display: flex;
   align-items: center;

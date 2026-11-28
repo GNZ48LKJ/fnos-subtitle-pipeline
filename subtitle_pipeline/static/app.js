@@ -373,7 +373,10 @@
       setText("cloud115-root-label", data.root || "未配置");
       renderCloudBreadcrumb(cloudState.path);
       const upButton = document.getElementById("cloud115-up");
-      if (upButton) upButton.disabled = cloudState.parent === null;
+      if (upButton) {
+        upButton.disabled = cloudState.parent === null;
+        upButton.classList.toggle("hidden", cloudState.parent === null);
+      }
       list.replaceChildren();
       if (!Array.isArray(data.entries) || data.entries.length === 0) {
         list.appendChild(makeElement("div", "fs-empty", "这个目录里没有目录或视频文件"));
