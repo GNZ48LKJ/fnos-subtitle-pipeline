@@ -1,0 +1,329 @@
+{% extends "base.html" %}
+{% block title %}设置 · 字幕流水线{% endblock %}
+{% block content %}
+  <section class="page-head">
+    <div>
+      <p class="eyebrow">配置中心</p>
+      <h1>设置</h1>
+      <p class="muted page-sub">保存后当前任务会继续完成，新配置在下一次任务前生效。</p>
+    </div>
+  </section>
+
+  {% if settings_error %}
+    <div class="alert alert-warning" role="alert">{{ settings_error }}</div>
+  {% endif %}
+
+  <form id="settings-form" class="settings-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+
+    <section class="card form-section">
+      <div class="card-head">
+        <div>
+          <h2>目录与文件</h2>
+          <p class="muted">监听目录和输出目录可以直接修改，也可以点“浏览”在服务端选择。</p>
+        </div>
+      </div>
+      <div class="field-grid">
+        <label class="field field-wide">
+          <span>监听目录</span>
+          <span class="input-row">
+            <input id="watch-dir-input" class="input" name="watch_dir" value="{{ settings.watch_dir }}" required>
+            <button class="btn" type="button" data-picker-target="watch-dir-input" data-picker-mode="dir">浏览</button>
+          </span>
+          <small>115 下载目录或其他视频目录。必须是已存在的目录。</small>
+        </label>
+        <label class="field field-wide">
+          <span>输出目录</span>
+          <span class="input-row">
+            <input id="output-dir-input" class="input" name="output_dir" value="{{ settings.output_dir }}" required>
+            <button class="btn" type="button" data-picker-target="output-dir-input" data-picker-mode="dir">浏览</button>
+          </span>
+          <small>SRT 输出位置；不存在会自动创建。</small>
+        </label>
+        <label class="field field-wide">
+          <span>网盘挂载根目录</span>
+          <span class="input-row">
+            <input id="cloud115-root-input" class="input" name="cloud_mount_root" value="{{ settings.cloud_mount_root }}" placeholder="例如 /cloud">
+            <button class="btn" type="button" data-picker-target="cloud115-root-input" data-picker-mode="dir">浏览</button>
+          </span>
+          <small>飞牛 NAS 负责各网盘登录、鉴权和下载；这里只浏览 Docker 内可见的网盘挂载目录并复制到监听目录。</small>
+        </label>
+        <label class="field field-wide">
+          <span>状态目录（只读）</span>
+          <input class="input" value="{{ settings.state_dir }}" disabled>
+          <small>任务状态和 Web 设置保存在这里，由 STATE_DIR 环境变量决定。</small>
+        </label>
+      </div>
+      <div class="alert alert-warning">
+        Docker 里只能看到已经挂载进容器的路径。要选择 NAS 上其他目录，请先在 Compose 里增加 volume 挂载。
+      </div>
+    </section>
+
+    <section class="card form-section">
+      <div class="card-head">
+        <div>
+          <h2>ASR 语音识别</h2>
+          <p class="muted">必须是语音识别模型，并返回 segments 时间戳；deepseek/glm 等聊天模型不能当 ASR。</p>
+        </div>
+        <span class="badge {{ 'badge-green' if settings.asr_api_key_set else 'badge-muted' }}">
+          {{ "Key 已设置" if settings.asr_api_key_set else "Key 未设置" }}
+        </span>
+      </div>
+      <div class="field-grid">
+        <label class="field">
+          <span>ASR 服务商</span>
+          <select class="input" name="asr_provider">
+            <option value="openai" {% if settings.asr_provider == "openai" %}selected{% endif %}>OpenAI 兼容（Groq/OpenAI/本地网关）</option>
+            <option value="aliyun" {% if settings.asr_provider == "aliyun" %}selected{% endif %}>阿里云百炼 Filetrans</option>
+          </select>
+        </label>
+        <label class="field field-wide">
+          <span>ASR Base URL</span>
+          <input class="input" name="asr_base_url" value="{{ settings.asr_base_url }}" required>
+          <small>Groq/OpenAI 或阿里云 DashScope Base URL</small>
+        </label>
+        <label class="field">
+          <span>模型</span>
+          <input class="input" name="asr_model" value="{{ settings.asr_model }}" required>
+        </label>
+        <label class="field">
+          <span>语言</span>
+          <input class="input" name="asr_language" value="{{ settings.asr_language }}" placeholder="auto">
+        </label>
+        <label class="field">
+          <span>API Key</span>
+          <input class="input" type="password" name="asr_api_key" value="" autocomplete="new-password" placeholder="{{ '留空保持不变' if settings.asr_api_key_set else '输入 Key，若网关无需鉴权可留空' }}">
+        </label>
+        <label class="field checkbox-field">
+          <input type="checkbox" name="clear_asr_api_key">
+          <span>清除已保存的 ASR Key</span>
+        </label>
+        <label class="field field-wide">
+          <span>识别提示词（可选）</span>
+          <input class="input" name="asr_prompt" value="{{ settings.asr_prompt }}" placeholder="人名、术语、节目名">
+        </label>
+        <label class="field">
+          <span>切片秒数</span>
+          <input class="input" type="number" name="asr_chunk_seconds" value="{{ settings.asr_chunk_seconds }}" min="30">
+        </label>
+        <label class="field">
+          <span>单切片上限 MB</span>
+          <input class="input" type="number" step="0.1" name="asr_max_chunk_mb" value="{{ settings.asr_max_chunk_mb }}" min="1">
+        </label>
+        <label class="field">
+          <span>音频码率 kbps</span>
+          <input class="input" type="number" name="audio_bitrate_kbps" value="{{ settings.audio_bitrate_kbps }}" min="16">
+        </label>
+        <label class="field">
+          <span>阿里云上传地址</span>
+          <input class="input" name="aliyun_upload_base_url" value="{{ settings.aliyun_upload_base_url }}">
+          <small>默认北京；新加坡改 dashscope-intl</small>
+        </label>
+        <label class="field">
+          <span>阿里云轮询超时秒</span>
+          <input class="input" type="number" name="aliyun_poll_timeout" value="{{ settings.aliyun_poll_timeout }}" min="30">
+        </label>
+        <label class="field">
+          <span>阿里云轮询间隔秒</span>
+          <input class="input" type="number" name="aliyun_poll_interval" value="{{ settings.aliyun_poll_interval }}" min="1">
+        </label>
+      </div>
+      <div class="alert alert-warning">
+        阿里云百炼：服务商选“阿里云百炼 Filetrans”，Base URL 填
+        <code>https://dashscope.aliyuncs.com/api/v1</code>，模型填
+        <code>qwen-audio-3.1-asr-flash-filetrans</code>。程序会先用百炼临时上传接口上传音频，再异步提交和轮询。
+        “测试 ASR”使用 1 秒静音，返回 0 个片段是正常现象；真实效果请用有人声的短视频验证。
+      </div>
+    </section>
+
+    <section class="card form-section">
+      <div class="card-head">
+        <div>
+          <h2>翻译</h2>
+          <p class="muted">使用 OpenAI 兼容的 chat completions 接口。</p>
+        </div>
+        <span class="badge {{ 'badge-green' if settings.llm_api_key_set else 'badge-muted' }}">
+          {{ "Key 已设置" if settings.llm_api_key_set else "Key 未设置" }}
+        </span>
+      </div>
+      <div class="field-grid">
+        <label class="field field-wide">
+          <span>LLM Base URL</span>
+          <input class="input" name="llm_base_url" value="{{ settings.llm_base_url }}" required>
+        </label>
+        <label class="field">
+          <span>模型</span>
+          <input class="input" name="llm_model" value="{{ settings.llm_model }}" required>
+        </label>
+        <label class="field">
+          <span>目标语言</span>
+          <input class="input" name="target_language" value="{{ settings.target_language }}" required>
+        </label>
+        <label class="field">
+          <span>API Key</span>
+          <input class="input" type="password" name="llm_api_key" value="" autocomplete="new-password" placeholder="{{ '留空保持不变' if settings.llm_api_key_set else '输入 Key，若网关无需鉴权可留空' }}">
+        </label>
+        <label class="field checkbox-field">
+          <input type="checkbox" name="clear_llm_api_key">
+          <span>清除已保存的 LLM Key</span>
+        </label>
+        <label class="field">
+          <span>温度</span>
+          <input class="input" type="number" step="0.05" name="llm_temperature" value="{{ settings.llm_temperature }}" min="0" max="2">
+        </label>
+        <label class="field">
+          <span>最大输出 tokens</span>
+          <input class="input" type="number" name="llm_max_tokens" value="{{ settings.llm_max_tokens }}" min="256">
+        </label>
+        <label class="field field-wide">
+          <span>备用翻译 API（内容审核拒绝时使用）</span>
+          <input class="input" name="llm_fallback_base_url" value="{{ settings.llm_fallback_base_url }}">
+          <small>可以和主 API 相同，也可以填另一个 OpenAI 兼容地址。</small>
+        </label>
+        <label class="field">
+          <span>备用模型</span>
+          <input class="input" name="llm_fallback_model" value="{{ settings.llm_fallback_model }}" placeholder="例如 group/gemini">
+        </label>
+        <label class="field">
+          <span>备用 API Key</span>
+          <input class="input" type="password" name="llm_fallback_api_key" value="" autocomplete="new-password" placeholder="{{ '留空保持不变' if settings.llm_fallback_api_key_set else '留空则复用主 Key' }}">
+        </label>
+        <label class="field checkbox-field">
+          <input type="checkbox" name="clear_llm_fallback_api_key">
+          <span>清除备用 Key</span>
+        </label>
+        <label class="field">
+          <span>双语顺序</span>
+          <select class="input" name="bilingual_order">
+            <option value="translation_first" {% if settings.bilingual_order == "translation_first" %}selected{% endif %}>译文在上</option>
+            <option value="source_first" {% if settings.bilingual_order == "source_first" %}selected{% endif %}>原文在上</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>目标语言后缀</span>
+          <input class="input" name="target_suffix" value="{{ settings.target_suffix }}">
+        </label>
+        <label class="field field-wide">
+          <span>术语表 / 固定译名（可选）</span>
+          <textarea class="input textarea" name="translation_glossary" rows="3" placeholder="每行一个，例如：OpenAI=OpenAI">{{ settings.translation_glossary }}</textarea>
+        </label>
+        <label class="field">
+          <span>单批字符数</span>
+          <input class="input" type="number" name="translation_batch_chars" value="{{ settings.translation_batch_chars }}" min="200">
+        </label>
+        <label class="field">
+          <span>单批条数</span>
+          <input class="input" type="number" name="translation_batch_segments" value="{{ settings.translation_batch_segments }}" min="1">
+        </label>
+        <label class="field">
+          <span>断句长度阈值</span>
+          <input class="input" type="number" name="resegment_max_chars" value="{{ settings.resegment_max_chars }}" min="20">
+        </label>
+        <label class="field">
+          <span>字幕输出</span>
+          <select class="input" name="output_mode">
+            <option value="both" {% if settings.output_mode == "both" %}selected{% endif %}>双语 + 纯译文</option>
+            <option value="target_only" {% if settings.output_mode == "target_only" %}selected{% endif %}>仅纯译文 SRT</option>
+            <option value="bilingual" {% if settings.output_mode == "bilingual" %}selected{% endif %}>仅双语 SRT</option>
+          </select>
+        </label>
+      </div>
+      <div class="check-row">
+        <label class="checkbox-field">
+          <input type="checkbox" name="llm_fallback_enabled" {% if settings.llm_fallback_enabled %}checked{% endif %}>
+          <span>主模型内容审核拒绝时自动切到备用模型</span>
+        </label>
+        <label class="checkbox-field">
+          <input type="checkbox" name="llm_resegment" {% if settings.llm_resegment %}checked{% endif %}>
+          <span>LLM 断句重排（把过长句子切短）</span>
+        </label>
+        <label class="checkbox-field">
+          <input type="checkbox" name="llm_correct_source" {% if settings.llm_correct_source %}checked{% endif %}>
+          <span>同时校正原文（会改写识别错字）</span>
+        </label>
+        <label class="checkbox-field">
+          <input type="checkbox" name="llm_json_mode" {% if settings.llm_json_mode %}checked{% endif %}>
+          <span>优先启用 JSON mode</span>
+        </label>
+      </div>
+    </section>
+
+    <section class="card form-section">
+      <div class="card-head">
+        <div>
+          <h2>处理与删除</h2>
+          <p class="muted">删源只在所选字幕文件校验通过后执行。</p>
+        </div>
+      </div>
+      <div class="field-grid">
+        <label class="field">
+          <span>稳定等待秒数</span>
+          <input class="input" type="number" name="stable_seconds" value="{{ settings.stable_seconds }}" min="0">
+        </label>
+        <label class="field">
+          <span>扫描间隔秒数</span>
+          <input class="input" type="number" name="scan_interval" value="{{ settings.scan_interval }}" min="5">
+        </label>
+        <label class="field">
+          <span>失败重试间隔秒数</span>
+          <input class="input" type="number" name="failed_retry_seconds" value="{{ settings.failed_retry_seconds }}" min="0">
+        </label>
+        <label class="field">
+          <span>删除方式</span>
+          <select class="input" name="delete_mode">
+            <option value="delete" {% if settings.delete_mode == "delete" %}selected{% endif %}>直接删除</option>
+            <option value="trash" {% if settings.delete_mode == "trash" %}selected{% endif %}>移到 .trash</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>API 超时秒数</span>
+          <input class="input" type="number" name="api_timeout" value="{{ settings.api_timeout }}" min="30">
+        </label>
+        <label class="field">
+          <span>API 重试次数</span>
+          <input class="input" type="number" name="api_retries" value="{{ settings.api_retries }}" min="0">
+        </label>
+        <label class="field">
+          <span>ASR 缓存保留天数</span>
+          <input class="input" type="number" name="asr_cache_keep_days" value="{{ settings.asr_cache_keep_days }}" min="1">
+        </label>
+        <label class="field">
+          <span>日志级别</span>
+          <select class="input" name="log_level">
+            {% for level in ["DEBUG", "INFO", "WARNING", "ERROR"] %}
+              <option value="{{ level }}" {% if settings.log_level == level %}selected{% endif %}>{{ level }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+      <div class="check-row">
+        <label class="checkbox-field">
+          <input type="checkbox" name="process_existing" {% if settings.process_existing %}checked{% endif %}>
+          <span>启动时处理已有视频</span>
+        </label>
+        <label class="checkbox-field">
+          <input type="checkbox" name="prefetch_next" {% if settings.prefetch_next %}checked{% endif %}>
+          <span>预取下一集音频</span>
+        </label>
+        <label class="checkbox-field">
+          <input type="checkbox" name="asr_cache_enabled" {% if settings.asr_cache_enabled %}checked{% endif %}>
+          <span>保存 ASR 缓存，翻译失败重试不重复识别</span>
+        </label>
+        <label class="checkbox-field checkbox-danger">
+          <input type="checkbox" name="delete_source" {% if settings.delete_source %}checked{% endif %}>
+          <span>成功生成字幕后删除源视频</span>
+        </label>
+      </div>
+      <div class="alert alert-warning">
+        第一次使用建议关闭“删除源视频”。确认输出目录里的 SRT 正常后，再到外网管理端打开。
+      </div>
+    </section>
+
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">保存设置</button>
+      <button id="btn-test-llm" class="btn" type="button">测试 LLM</button>
+      <button id="btn-test-asr" class="btn" type="button">测试 ASR</button>
+      <span id="settings-message" class="form-message" role="status" aria-live="polite"></span>
+    </div>
+  </form>
+{% endblock %}

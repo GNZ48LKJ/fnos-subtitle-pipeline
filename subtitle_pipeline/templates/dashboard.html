@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}仪表盘 · 字幕流水线{% endblock %}
+{% block content %}
+  <div id="dashboard" data-watch-dir="{{ settings.watch_dir }}">
+    <section class="page-head">
+      <div>
+        <p class="eyebrow">fnOS · Web 管理端</p>
+        <h1>运行状态</h1>
+        <p class="muted page-sub">
+          监听下载目录，自动抽音频、云端 ASR、模型翻译，并输出双语 SRT。
+        </p>
+      </div>
+      <div class="actions">
+        <button id="btn-pick-file" class="btn" type="button">选择文件</button>
+        <button id="btn-scan" class="btn" type="button">立即扫描</button>
+        <button id="btn-pause" class="btn" type="button">暂停</button>
+        <button id="btn-resume" class="btn btn-primary hidden" type="button">继续</button>
+      </div>
+    </section>
+
+    {% if settings_error %}
+      <div class="alert alert-warning" role="alert">{{ settings_error }}</div>
+    {% endif %}
+    <div id="config-error" class="alert alert-warning hidden" role="alert"></div>
+
+    <section class="stat-grid" aria-label="任务统计">
+      <article class="card stat-card">
+        <span class="stat-label">队列中</span>
+        <strong id="stat-queued" class="stat-value tabular-nums">0</strong>
+        <span class="stat-note">等待处理</span>
+      </article>
+      <article class="card stat-card">
+        <span class="stat-label">处理中</span>
+        <strong id="stat-processing" class="stat-value tabular-nums">0</strong>
+        <span class="stat-note">当前任务</span>
+      </article>
+      <article class="card stat-card">
+        <span class="stat-label">成功</span>
+        <strong id="stat-success" class="stat-value tabular-nums">0</strong>
+        <span class="stat-note">已生成字幕</span>
+      </article>
+      <article class="card stat-card">
+        <span class="stat-label">失败</span>
+        <strong id="stat-failed" class="stat-value tabular-nums">0</strong>
+        <span class="stat-note">源文件保留</span>
+      </article>
+    </section>
+
+    <section id="current-job" class="card job-card hidden" aria-live="polite">
+      <div class="job-head">
+        <div>
+          <p class="eyebrow">当前任务</p>
+          <h2 id="current-job-name">-</h2>
+        </div>
+        <span id="current-job-stage" class="badge badge-blue">处理中</span>
+      </div>
+      <progress id="current-job-progress" class="progress-native" max="100" value="0" aria-label="当前任务进度"></progress>
+      <p id="current-job-detail" class="muted job-detail">等待开始</p>
+    </section>
+
+    <div class="grid-2">
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>最近任务</h2>
+            <p class="muted">任务状态会随处理阶段更新。</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>文件</th>
+                <th>状态</th>
+                <th>阶段</th>
+                <th>时间</th>
+              </tr>
+            </thead>
+            <tbody id="jobs-body">
+              <tr><td colspan="4" class="empty">暂无任务</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>监听文件</h2>
+            <p class="muted">稳定 {{ settings.stable_seconds }} 秒后才会进入队列。</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>文件</th>
+                <th>大小</th>
+                <th>状态</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="files-body">
+              <tr><td colspan="4" class="empty">暂无文件</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>运行日志</h2>
+          <p class="muted">最近 200 条，自动刷新。</p>
+        </div>
+        <button id="btn-refresh-logs" class="btn btn-ghost btn-sm" type="button">刷新</button>
+      </div>
+      <pre id="logs" class="logs">加载中...</pre>
+    </section>
+
+    <section class="meta-grid" aria-label="当前配置摘要">
+      <div class="meta-item">
+        <span>监听目录</span>
+        <code>{{ settings.watch_dir }}</code>
+      </div>
+      <div class="meta-item">
+        <span>输出目录</span>
+        <code>{{ settings.output_dir }}</code>
+      </div>
+      <div class="meta-item">
+        <span>ASR</span>
+        <code>{{ settings.asr_model }}</code>
+      </div>
+      <div class="meta-item">
+        <span>翻译模型</span>
+        <code>{{ settings.llm_model }}</code>
+      </div>
+      <div class="meta-item">
+        <span>删源</span>
+        <code>{{ "开启" if settings.delete_source else "关闭" }}</code>
+      </div>
+      <div class="meta-item">
+        <span>扫描间隔</span>
+        <code>{{ settings.scan_interval }}s</code>
+      </div>
+    </section>
+  </div>
+{% endblock %}

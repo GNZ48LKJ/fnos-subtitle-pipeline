@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <meta name="color-scheme" content="light dark">
+    <title>{% block title %}字幕流水线{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  </head>
+  <body>
+    {% if current_user %}
+      <header class="topbar">
+        <div class="topbar-inner">
+          <a class="brand" href="{{ url_for('dashboard') }}">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <span>字幕流水线</span>
+          </a>
+          <nav class="nav-links" aria-label="主导航">
+            <a href="{{ url_for('dashboard') }}" {% if request.endpoint == 'dashboard' %}class="active"{% endif %}>仪表盘</a>
+            <a href="{{ url_for('cloud115_page') }}" {% if request.endpoint == 'cloud115_page' %}class="active"{% endif %}>网盘文件</a>
+            <a href="{{ url_for('settings_page') }}" {% if request.endpoint == 'settings_page' %}class="active"{% endif %}>设置</a>
+          </nav>
+          <div class="topbar-right">
+            <span id="global-status" class="status-pill status-muted">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span id="global-status-text">连接中</span>
+            </span>
+            <form action="{{ url_for('logout') }}" method="post">
+              <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+              <button class="btn btn-ghost btn-sm" type="submit">退出</button>
+            </form>
+          </div>
+        </div>
+      </header>
+    {% endif %}
+
+    <main class="shell">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="flash-stack">
+            {% for category, message in messages %}
+              <div class="alert alert-{{ category }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </main>
+
+    <dialog id="fs-picker" class="fs-dialog" aria-labelledby="fs-picker-title">
+      <div class="fs-dialog-head">
+        <div>
+          <p class="eyebrow">服务端目录</p>
+          <h2 id="fs-picker-title">选择目录</h2>
+        </div>
+        <button id="fs-picker-close" class="btn btn-ghost btn-sm" type="button">关闭</button>
+      </div>
+      <div class="fs-toolbar">
+        <button id="fs-picker-up" class="btn btn-sm" type="button">上一级</button>
+        <code id="fs-picker-path" class="fs-path">根目录</code>
+      </div>
+      <div id="fs-picker-list" class="fs-list" aria-live="polite"></div>
+      <div class="fs-dialog-foot">
+        <span id="fs-picker-hint" class="muted"></span>
+        <div class="actions">
+          <button id="fs-picker-select" class="btn btn-primary" type="button" disabled>选择此目录</button>
+          <button id="fs-picker-cancel" class="btn" type="button">取消</button>
+        </div>
+      </div>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+  </body>
+</html>

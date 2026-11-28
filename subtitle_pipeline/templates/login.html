@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}登录 · 字幕流水线{% endblock %}
+{% block content %}
+  <section class="login-wrap">
+    <div class="login-card">
+      <div class="login-heading">
+        <div class="brand-mark brand-mark-lg" aria-hidden="true"></div>
+        <div>
+          <h1>字幕流水线</h1>
+          <p class="muted">登录后管理 ASR、翻译和自动删源策略。</p>
+        </div>
+      </div>
+
+      {% if error %}
+        <div class="alert alert-error" role="alert">{{ error }}</div>
+      {% endif %}
+
+      <form method="post" class="form-stack">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="next" value="{{ next_url }}">
+        <label class="field">
+          <span>用户名</span>
+          <input class="input" type="text" name="username" autocomplete="username" required autofocus>
+        </label>
+        <label class="field">
+          <span>密码</span>
+          <input class="input" type="password" name="password" autocomplete="current-password" required>
+        </label>
+        <button class="btn btn-primary btn-block" type="submit">登录</button>
+      </form>
+
+      <p class="login-note">
+        外网访问请使用 HTTPS 反向代理，不要把未加密的管理端口直接暴露到公网。
+      </p>
+    </div>
+  </section>
+{% endblock %}

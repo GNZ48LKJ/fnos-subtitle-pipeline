@@ -1,0 +1,211 @@
+from __future__ import annotations
+
+import json
+import re
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from subtitle_pipeline.api import OpenAICompatibleClient
+from subtitle_pipeline.srt import Cue
+from subtitle_pipeline.translation import TranslationError, Translator
+
+
+class MockHandler(BaseHTTPRequestHandler):
+    asr_payload: dict = {}
+    chat_fail = False
+
+    def log_message(self, format: str, *args: object) -> None:
+        return
+
+    def _send(self, status: int, payload: object) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self) -> None:
+        length = int(self.headers.get("Content-Length", "0"))
+        body = self.rfile.read(length)
+        if self.path.endswith("/audio/transcriptions"):
+            self._send(200, self.asr_payload)
+            return
+        if self.path.endswith("/chat/completions"):
+            if self.chat_fail:
+                self._send(500, {"error": {"message": "simulated failure"}})
+                return
+            request = json.loads(body)
+            prompt = request["messages"][-1]["content"]
+            marker = "Segments to translate:\n"
+            segments = json.loads(prompt.split(marker, 1)[1])
+            mapping = {
+                str(segment["id"]): f"译文{segment['id']}:{segment['text']}"
+                for segment in segments
+            }
+            self._send(
+                200,
+                {"choices": [{"message": {"content": json.dumps(mapping, ensure_ascii=False)}}]},
+            )
+            return
+        self._send(404, {"error": {"message": "not found"}})
+
+
+class ApiTranslationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), MockHandler)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.base_url = f"http://127.0.0.1:{cls.server.server_address[1]}/v1"
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join(timeout=5)
+
+    def setUp(self) -> None:
+        MockHandler.chat_fail = False
+        MockHandler.asr_payload = {
+            "text": "Hello world",
+            "segments": [
+                {"start": 0.0, "end": 1.0, "text": "Hello world"},
+                {"start": 1.1, "end": 2.0, "text": "Second line"},
+            ],
+        }
+
+    def test_transcribe_verbose_json(self) -> None:
+        client = OpenAICompatibleClient(
+            base_url=self.base_url,
+            api_key="test",
+            timeout=10,
+            retries=0,
+        )
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                audio = Path(tmp) / "audio.mp3"
+                audio.write_bytes(b"fake mp3")
+                cues = client.transcribe(audio, model="whisper-1")
+        finally:
+            client.close()
+        self.assertEqual(len(cues), 2)
+        self.assertEqual(cues[0].text, "Hello world")
+        self.assertAlmostEqual(cues[1].start, 1.1)
+
+    def test_translate_batch(self) -> None:
+        client = OpenAICompatibleClient(
+            base_url=self.base_url,
+            api_key="test",
+            timeout=10,
+            retries=0,
+        )
+        translator = Translator(
+            client,
+            model="deepseek-chat",
+            target_language="简体中文",
+            source_language="English",
+            temperature=0.2,
+            max_tokens=1024,
+            json_mode=True,
+            batch_chars=1000,
+            batch_segments=10,
+            glossary="",
+        )
+        try:
+            result = translator.translate(
+                [
+                    Cue(start=0, end=1, text="Hello"),
+                    Cue(start=1, end=2, text="World"),
+                ]
+            )
+        finally:
+            client.close()
+        self.assertEqual(result[0], "译文0:Hello")
+        self.assertEqual(result[1], "译文1:World")
+
+    def test_refusal_is_reported_clearly(self) -> None:
+        class RefusalClient:
+            def chat(self, messages, **kwargs):
+                return "抱歉，系统检测到您当前输入的信息存在敏感内容，我无法响应您的请求。"
+
+        translator = Translator(
+            RefusalClient(),
+            model="test-model",
+            target_language="简体中文",
+            source_language="English",
+            temperature=0.2,
+            max_tokens=1024,
+            json_mode=True,
+            batch_chars=1000,
+            batch_segments=10,
+            glossary="",
+        )
+        with self.assertRaises(TranslationError) as context:
+            translator.translate([Cue(start=0, end=1, text="Test line")])
+        self.assertIn("拒绝翻译", str(context.exception))
+
+    def test_refused_batch_uses_fallback_model(self) -> None:
+        class RefusalClient:
+            def chat(self, messages, **kwargs):
+                return "抱歉，系统检测到您当前输入的信息存在敏感内容，我无法响应您的请求。"
+
+        class FallbackClient:
+            def __init__(self):
+                self.calls = 0
+
+            def chat(self, messages, **kwargs):
+                self.calls += 1
+                return json.dumps({"0": "备用译文"}, ensure_ascii=False)
+
+        fallback = FallbackClient()
+        translator = Translator(
+            RefusalClient(),
+            model="primary",
+            target_language="简体中文",
+            source_language="English",
+            temperature=0.2,
+            max_tokens=1024,
+            json_mode=True,
+            batch_chars=1000,
+            batch_segments=10,
+            glossary="",
+            fallback_client=fallback,
+            fallback_model="fallback",
+        )
+        result = translator.translate([Cue(start=0, end=1, text="Test line")])
+        self.assertEqual(result, ["备用译文"])
+        self.assertEqual(fallback.calls, 1)
+
+    def test_invalid_json_batch_uses_fallback_model(self) -> None:
+        class BadJsonClient:
+            def chat(self, messages, **kwargs):
+                return "not json"
+
+        class FallbackClient:
+            def chat(self, messages, **kwargs):
+                return json.dumps({"0": "备用译文"}, ensure_ascii=False)
+
+        translator = Translator(
+            BadJsonClient(),
+            model="primary",
+            target_language="简体中文",
+            source_language="English",
+            temperature=0.2,
+            max_tokens=1024,
+            json_mode=True,
+            batch_chars=1000,
+            batch_segments=10,
+            glossary="",
+            fallback_client=FallbackClient(),
+            fallback_model="fallback",
+        )
+        result = translator.translate([Cue(start=0, end=1, text="Test line")])
+        self.assertEqual(result, ["备用译文"])
+
+
+if __name__ == "__main__":
+    unittest.main()

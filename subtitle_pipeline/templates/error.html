@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} · 字幕流水线{% endblock %}
+{% block content %}
+  <section class="error-page">
+    <p class="eyebrow">请求失败</p>
+    <h1>{{ code }}</h1>
+    <p class="muted">{{ message }}</p>
+    {% if current_user %}
+      <a class="btn btn-primary" href="{{ url_for('dashboard') }}">返回仪表盘</a>
+    {% else %}
+      <a class="btn btn-primary" href="{{ url_for('login') }}">去登录</a>
+    {% endif %}
+  </section>
+{% endblock %}

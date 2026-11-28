@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}网盘文件 · 字幕流水线{% endblock %}
+{% block content %}
+  <div id="cloud115-page" data-root="{{ settings.cloud_mount_root }}">
+    <section class="page-head">
+      <div>
+        <p class="eyebrow">飞牛 NAS · 网盘挂载</p>
+        <h1>网盘文件</h1>
+        <p class="muted page-sub">
+          浏览 NAS 上挂载的 115 / 阿里云盘 / 夸克等目录，选择视频复制到监听目录；下载、鉴权和缓存由飞牛 NAS 负责。
+        </p>
+      </div>
+      <div class="actions">
+        <a class="btn" href="{{ url_for('settings_page') }}">配置 115 目录</a>
+        <button id="cloud115-refresh" class="btn" type="button">刷新</button>
+      </div>
+    </section>
+
+    {% if not settings.cloud_mount_root %}
+      <div class="alert alert-warning">
+        还没有配置网盘挂载目录。请到设置页填写 CLOUD_MOUNT_ROOT，例如 Docker 内的 /cloud。
+      </div>
+    {% endif %}
+
+    <section class="card form-section">
+      <div class="card-head">
+        <div>
+          <h2>目录</h2>
+          <p class="muted">只显示目录和视频文件；隐藏文件会忽略。</p>
+        </div>
+        <span id="cloud115-root-label" class="badge badge-muted">{{ settings.cloud_mount_root or "未配置" }}</span>
+      </div>
+      <div class="fs-toolbar">
+        <button id="cloud115-up" class="btn btn-sm" type="button">上一级</button>
+        <code id="cloud115-path" class="fs-path">根目录</code>
+      </div>
+      <div id="cloud115-list" class="fs-list" aria-live="polite"></div>
+      <div class="form-actions">
+        <button id="cloud115-queue" class="btn btn-primary" type="button">下载并处理选中文件</button>
+        <span id="cloud115-selected" class="form-message">未选择文件</span>
+      </div>
+    </section>
+
+    <section class="card form-section">
+      <div class="card-head">
+        <div>
+          <h2>下载任务</h2>
+          <p class="muted">复制完成后会自动进入字幕流水线。</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr><th>文件</th><th>大小</th><th>状态</th><th>详情</th></tr>
+          </thead>
+          <tbody id="cloud115-jobs">
+            <tr><td colspan="4" class="empty">暂无下载任务</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+{% endblock %}
