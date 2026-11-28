@@ -6,47 +6,124 @@
     <meta name="csrf-token" content="{{ csrf_token }}">
     <meta name="color-scheme" content="light dark">
     <title>{% block title %}字幕流水线{% endblock %}</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=1.0.3">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=2.0.0">
   </head>
-  <body>
+  <body class="app-body">
     {% if current_user %}
-      <header class="topbar">
-        <div class="topbar-inner">
-          <a class="brand" href="{{ url_for('dashboard') }}">
-            <span class="brand-mark" aria-hidden="true"></span>
-            <span>字幕流水线</span>
-          </a>
-          <nav class="nav-links" aria-label="主导航">
-            <a href="{{ url_for('dashboard') }}" {% if request.endpoint == 'dashboard' %}class="active"{% endif %}>仪表盘</a>
-            <a href="{{ url_for('cloud115_page') }}" {% if request.endpoint == 'cloud115_page' %}class="active"{% endif %}>网盘文件</a>
-            <a href="{{ url_for('settings_page') }}" {% if request.endpoint == 'settings_page' %}class="active"{% endif %}>设置</a>
-          </nav>
-          <div class="topbar-right">
-            <span id="global-status" class="status-pill status-muted">
-              <span class="status-dot" aria-hidden="true"></span>
-              <span id="global-status-text">连接中</span>
-            </span>
-            <form action="{{ url_for('logout') }}" method="post">
-              <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-              <button class="btn btn-ghost btn-sm" type="submit">退出</button>
-            </form>
+      <div class="app-layout">
+        <aside class="sidebar">
+          <div class="sidebar-head">
+            <a class="brand" href="{{ url_for('dashboard') }}" aria-label="字幕流水线首页">
+              <span class="brand-mark" aria-hidden="true">
+                <span></span>
+              </span>
+              <span class="brand-copy">
+                <strong>SUBFLOW</strong>
+                <small>字幕流水线</small>
+              </span>
+            </a>
           </div>
-        </div>
-      </header>
-    {% endif %}
 
-    <main class="shell">
-      {% with messages = get_flashed_messages(with_categories=true) %}
-        {% if messages %}
-          <div class="flash-stack">
-            {% for category, message in messages %}
-              <div class="alert alert-{{ category }}">{{ message }}</div>
-            {% endfor %}
+          <div class="sidebar-section">
+            <p class="side-label">Workspace</p>
+            <nav class="side-nav" aria-label="主导航">
+              <a href="{{ url_for('dashboard') }}" class="side-link{% if request.endpoint == 'dashboard' %} active{% endif %}" {% if request.endpoint == 'dashboard' %}aria-current="page"{% endif %}>
+                <span class="side-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                    <rect x="3.5" y="3.5" width="7" height="7" rx="2"></rect>
+                    <rect x="13.5" y="3.5" width="7" height="7" rx="2"></rect>
+                    <rect x="3.5" y="13.5" width="7" height="7" rx="2"></rect>
+                    <rect x="13.5" y="13.5" width="7" height="7" rx="2"></rect>
+                  </svg>
+                </span>
+                <span>仪表盘</span>
+                <span class="side-status-dot" aria-hidden="true"></span>
+              </a>
+              <a href="{{ url_for('cloud115_page') }}" class="side-link{% if request.endpoint == 'cloud115_page' %} active{% endif %}" {% if request.endpoint == 'cloud115_page' %}aria-current="page"{% endif %}>
+                <span class="side-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                    <path d="M7.5 18.5h9.2a4.3 4.3 0 0 0 .5-8.6A5.6 5.6 0 0 0 6.4 8.4 4.7 4.7 0 0 0 7.5 18.5Z"></path>
+                    <path d="M9 13.2h6M12 10.2v6"></path>
+                  </svg>
+                </span>
+                <span>网盘文件</span>
+              </a>
+              <a href="{{ url_for('settings_page') }}" class="side-link{% if request.endpoint == 'settings_page' %} active{% endif %}" {% if request.endpoint == 'settings_page' %}aria-current="page"{% endif %}>
+                <span class="side-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                    <circle cx="12" cy="12" r="3"></circle>
+                    <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.8 1.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-2.6v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1-1.8-1.8.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H5v-2.6h.2a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1 1.8-1.8.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6V5h2.6v.2a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1 1.8 1.8-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2V14h-.2a1.7 1.7 0 0 0-1.6 1Z"></path>
+                  </svg>
+                </span>
+                <span>设置</span>
+              </a>
+            </nav>
           </div>
-        {% endif %}
-      {% endwith %}
-      {% block content %}{% endblock %}
-    </main>
+
+          <div class="sidebar-foot">
+            <div class="sidebar-live">
+              <span id="global-status" class="status-pill status-muted">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span id="global-status-text">连接中</span>
+              </span>
+            </div>
+            <div class="sidebar-user">
+              <span class="avatar">{{ current_user[:1]|upper }}</span>
+              <span class="user-copy">
+                <strong>{{ current_user }}</strong>
+                <small>本地管理员</small>
+              </span>
+              <form action="{{ url_for('logout') }}" method="post">
+                <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                <button class="icon-button" type="submit" aria-label="退出登录" data-tooltip="退出登录">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                    <path d="M10 5H6.5A1.5 1.5 0 0 0 5 6.5v11A1.5 1.5 0 0 0 6.5 19H10"></path>
+                    <path d="m14 8 4 4-4 4M9 12h9"></path>
+                  </svg>
+                </button>
+              </form>
+            </div>
+            <div class="sidebar-version">
+              <span>v2.0.0</span>
+              <span class="version-dot"></span>
+              <span>fnOS / local</span>
+            </div>
+          </div>
+        </aside>
+
+        <div class="app-main">
+          <header class="workspace-bar">
+            <div class="workspace-context">
+              <span class="pulse-dot" aria-hidden="true"></span>
+              <span>CONTROL CENTER</span>
+              <span class="context-slash">/</span>
+              <strong>字幕流水线</strong>
+            </div>
+            <div class="workspace-meta">
+              <span>AI subtitle operations</span>
+              <span class="meta-separator"></span>
+              <span>本地节点</span>
+            </div>
+          </header>
+          <main class="content">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+              {% if messages %}
+                <div class="flash-stack">
+                  {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                  {% endfor %}
+                </div>
+              {% endif %}
+            {% endwith %}
+            {% block content %}{% endblock %}
+          </main>
+        </div>
+      </div>
+    {% else %}
+      <main class="public-shell">
+        {% block public_content %}{% endblock %}
+      </main>
+    {% endif %}
 
     <dialog id="fs-picker" class="fs-dialog" aria-labelledby="fs-picker-title">
       <div class="fs-dialog-head">
@@ -54,7 +131,9 @@
           <p class="eyebrow">服务端目录</p>
           <h2 id="fs-picker-title">选择目录</h2>
         </div>
-        <button id="fs-picker-close" class="btn btn-ghost btn-sm" type="button">关闭</button>
+        <button id="fs-picker-close" class="icon-button" type="button" aria-label="关闭" data-tooltip="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+        </button>
       </div>
       <div class="fs-toolbar">
         <button id="fs-picker-up" class="btn btn-sm" type="button">上一级</button>
@@ -71,6 +150,6 @@
     </dialog>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    <script src="{{ url_for('static', filename='app.js') }}?v=1.0.3" defer></script>
+    <script src="{{ url_for('static', filename='app.js') }}?v=2.0.0" defer></script>
   </body>
 </html>

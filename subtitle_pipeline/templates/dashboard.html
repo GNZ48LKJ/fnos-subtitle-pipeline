@@ -4,8 +4,8 @@
   <div id="dashboard" data-watch-dir="{{ settings.watch_dir }}">
     <section class="page-head">
       <div>
-        <p class="eyebrow">fnOS · Web 管理端</p>
-        <h1>运行状态</h1>
+        <p class="eyebrow">OPERATIONS / LIVE</p>
+        <h1>运行状态<span class="title-mark"></span></h1>
         <p class="muted page-sub">
           监听下载目录，自动抽音频、云端 ASR、模型翻译，并输出双语 SRT。
         </p>
@@ -25,23 +25,39 @@
 
     <section class="stat-grid" aria-label="任务统计">
       <article class="card stat-card">
-        <span class="stat-label">队列中</span>
+        <div class="stat-top">
+          <span class="stat-kicker">01 / QUEUE</span>
+          <span class="stat-orbit stat-orbit-blue" aria-hidden="true"></span>
+        </div>
         <strong id="stat-queued" class="stat-value tabular-nums">0</strong>
-        <span class="stat-note">等待处理</span>
+        <span class="stat-label">队列中</span>
+        <span class="stat-note">等待进入流水线</span>
       </article>
       <article class="card stat-card">
-        <span class="stat-label">处理中</span>
+        <div class="stat-top">
+          <span class="stat-kicker">02 / ACTIVE</span>
+          <span class="stat-orbit stat-orbit-lime" aria-hidden="true"></span>
+        </div>
         <strong id="stat-processing" class="stat-value tabular-nums">0</strong>
+        <span class="stat-label">处理中</span>
         <span class="stat-note">当前任务</span>
       </article>
       <article class="card stat-card">
-        <span class="stat-label">成功</span>
+        <div class="stat-top">
+          <span class="stat-kicker">03 / DONE</span>
+          <span class="stat-orbit stat-orbit-green" aria-hidden="true"></span>
+        </div>
         <strong id="stat-success" class="stat-value tabular-nums">0</strong>
+        <span class="stat-label">成功</span>
         <span class="stat-note">已生成字幕</span>
       </article>
       <article class="card stat-card">
-        <span class="stat-label">失败</span>
+        <div class="stat-top">
+          <span class="stat-kicker">04 / ERROR</span>
+          <span class="stat-orbit stat-orbit-red" aria-hidden="true"></span>
+        </div>
         <strong id="stat-failed" class="stat-value tabular-nums">0</strong>
+        <span class="stat-label">失败</span>
         <span class="stat-note">源文件保留</span>
       </article>
     </section>
@@ -49,22 +65,23 @@
     <section id="current-job" class="card job-card hidden" aria-live="polite">
       <div class="job-head">
         <div>
-          <p class="eyebrow">当前任务</p>
+          <p class="eyebrow">NOW PROCESSING</p>
           <h2 id="current-job-name">-</h2>
         </div>
         <span id="current-job-stage" class="badge badge-blue">处理中</span>
       </div>
       <progress id="current-job-progress" class="progress-native" max="100" value="0" aria-label="当前任务进度"></progress>
-      <p id="current-job-detail" class="muted job-detail">等待开始</p>
+      <p id="current-job-detail" class="job-detail">等待开始</p>
     </section>
 
     <div class="grid-2">
-      <section class="card">
+      <section class="card panel">
         <div class="card-head">
           <div>
+            <p class="card-kicker">RECENT ACTIVITY</p>
             <h2>最近任务</h2>
-            <p class="muted">任务状态会随处理阶段更新。</p>
           </div>
+          <span class="card-index">01</span>
         </div>
         <div class="table-wrap">
           <table class="table">
@@ -83,12 +100,13 @@
         </div>
       </section>
 
-      <section class="card">
+      <section class="card panel">
         <div class="card-head">
           <div>
+            <p class="card-kicker">WATCHED FILES</p>
             <h2>监听文件</h2>
-            <p class="muted">稳定 {{ settings.stable_seconds }} 秒后才会进入队列。</p>
           </div>
+          <span class="card-index">02</span>
         </div>
         <div class="table-wrap">
           <table class="table">
@@ -108,41 +126,29 @@
       </section>
     </div>
 
-    <section class="card">
+    <section class="card panel log-panel">
       <div class="card-head">
         <div>
+          <p class="card-kicker">SYSTEM TRACE</p>
           <h2>运行日志</h2>
-          <p class="muted">最近 200 条，自动刷新。</p>
         </div>
         <button id="btn-refresh-logs" class="btn btn-ghost btn-sm" type="button">刷新</button>
       </div>
       <pre id="logs" class="logs">加载中...</pre>
     </section>
 
-    <section class="meta-grid" aria-label="当前配置摘要">
-      <div class="meta-item">
-        <span>监听目录</span>
-        <code>{{ settings.watch_dir }}</code>
+    <section class="meta-card" aria-label="当前配置摘要">
+      <div class="meta-heading">
+        <p class="card-kicker">ENVIRONMENT</p>
+        <h2>当前配置</h2>
       </div>
-      <div class="meta-item">
-        <span>输出目录</span>
-        <code>{{ settings.output_dir }}</code>
-      </div>
-      <div class="meta-item">
-        <span>ASR</span>
-        <code>{{ settings.asr_model }}</code>
-      </div>
-      <div class="meta-item">
-        <span>翻译模型</span>
-        <code>{{ settings.llm_model }}</code>
-      </div>
-      <div class="meta-item">
-        <span>删源</span>
-        <code>{{ "开启" if settings.delete_source else "关闭" }}</code>
-      </div>
-      <div class="meta-item">
-        <span>扫描间隔</span>
-        <code>{{ settings.scan_interval }}s</code>
+      <div class="meta-grid">
+        <div class="meta-item"><span>监听目录</span><code>{{ settings.watch_dir }}</code></div>
+        <div class="meta-item"><span>输出目录</span><code>{{ settings.output_dir }}</code></div>
+        <div class="meta-item"><span>ASR</span><code>{{ settings.asr_model }}</code></div>
+        <div class="meta-item"><span>翻译模型</span><code>{{ settings.llm_model }}</code></div>
+        <div class="meta-item"><span>删源</span><code>{{ "开启" if settings.delete_source else "关闭" }}</code></div>
+        <div class="meta-item"><span>扫描间隔</span><code>{{ settings.scan_interval }}s</code></div>
       </div>
     </section>
   </div>

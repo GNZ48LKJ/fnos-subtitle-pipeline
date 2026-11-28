@@ -1,37 +1,63 @@
 {% extends "base.html" %}
 {% block title %}登录 · 字幕流水线{% endblock %}
-{% block content %}
-  <section class="login-wrap">
-    <div class="login-card">
-      <div class="login-heading">
-        <div class="brand-mark brand-mark-lg" aria-hidden="true"></div>
-        <div>
-          <h1>字幕流水线</h1>
-          <p class="muted">登录后管理 ASR、翻译和自动删源策略。</p>
-        </div>
+{% block public_content %}
+  <div class="login-screen">
+    <section class="login-visual">
+      <div class="login-brand">
+        <span class="brand-mark brand-mark-lg" aria-hidden="true"><span></span></span>
+        <span>
+          <strong>SUBFLOW</strong>
+          <small>AI subtitle operations</small>
+        </span>
       </div>
+      <div class="login-hero">
+        <p class="eyebrow">PRIVATE CONTROL CENTER</p>
+        <h1>让字幕<br><em>自己完成。</em></h1>
+        <p>
+          从网盘目录到双语文稿，把下载、识别、翻译和归档串成一条安静的后台流水线。
+        </p>
+      </div>
+      <div class="login-features">
+        <div><span>01</span><strong>Cloud ingress</strong><small>飞牛远程挂载目录直接取片</small></div>
+        <div><span>02</span><strong>Model routing</strong><small>ASR 与翻译模型独立调度</small></div>
+        <div><span>03</span><strong>Safe archive</strong><small>校验字幕后再清理本地副本</small></div>
+      </div>
+      <div class="login-visual-foot">
+        <span class="pulse-dot"></span>
+        fnOS · private deployment
+      </div>
+    </section>
 
-      {% if error %}
-        <div class="alert alert-error" role="alert">{{ error }}</div>
-      {% endif %}
+    <main class="login-panel">
+      <div class="login-card">
+        <div class="login-heading">
+          <p class="eyebrow">SECURE ACCESS</p>
+          <h1>进入控制台</h1>
+          <p class="muted">登录后管理流水线、模型和网盘文件。</p>
+        </div>
 
-      <form method="post" class="form-stack">
-        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-        <input type="hidden" name="next" value="{{ next_url }}">
-        <label class="field">
-          <span>用户名</span>
-          <input class="input" type="text" name="username" autocomplete="username" required autofocus>
-        </label>
-        <label class="field">
-          <span>密码</span>
-          <input class="input" type="password" name="password" autocomplete="current-password" required>
-        </label>
-        <button class="btn btn-primary btn-block" type="submit">登录</button>
-      </form>
+        {% if error %}
+          <div class="alert alert-error" role="alert">{{ error }}</div>
+        {% endif %}
 
-      <p class="login-note">
-        外网访问请使用 HTTPS 反向代理，不要把未加密的管理端口直接暴露到公网。
-      </p>
-    </div>
-  </section>
+        <form method="post" class="form-stack">
+          <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+          <input type="hidden" name="next" value="{{ next_url }}">
+          <label class="field">
+            <span>用户名</span>
+            <input class="input" type="text" name="username" autocomplete="username" required autofocus>
+          </label>
+          <label class="field">
+            <span>密码</span>
+            <input class="input" type="password" name="password" autocomplete="current-password" required>
+          </label>
+          <button class="btn btn-primary btn-block" type="submit">进入控制台</button>
+        </form>
+
+        <p class="login-note">
+          外网访问请使用 HTTPS 反向代理，不要把未加密的管理端口直接暴露到公网。
+        </p>
+      </div>
+    </main>
+  </div>
 {% endblock %}

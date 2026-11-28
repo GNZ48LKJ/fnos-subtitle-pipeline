@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ code }} · 字幕流水线{% endblock %}
-{% block content %}
+{% macro error_body() %}
   <section class="error-page">
     <p class="eyebrow">请求失败</p>
     <h1>{{ code }}</h1>
@@ -11,4 +11,6 @@
       <a class="btn btn-primary" href="{{ url_for('login') }}">去登录</a>
     {% endif %}
   </section>
-{% endblock %}
+{% endmacro %}
+{% block content %}{{ error_body() }}{% endblock %}
+{% block public_content %}{{ error_body() }}{% endblock %}
