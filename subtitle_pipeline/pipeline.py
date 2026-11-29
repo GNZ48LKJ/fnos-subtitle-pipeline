@@ -115,6 +115,9 @@ class SubtitlePipeline:
         outputs = self._output_paths(path)
         outputs_valid = self._outputs_are_valid(outputs)
         if outputs_valid:
+            if not self.state.is_success(path, stat.st_size, stat.st_mtime_ns):
+                log.info("Recovering success state from existing outputs: %s", path)
+                self.state.mark_success(path, stat.st_size, stat.st_mtime_ns, outputs)
             return bool(self.config.delete_source and path.exists())
         if self.state.is_success(path, stat.st_size, stat.st_mtime_ns):
             log.info(

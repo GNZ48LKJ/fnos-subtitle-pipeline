@@ -226,6 +226,12 @@ class PipelineE2ETests(unittest.TestCase):
                 self.assertTrue(pipeline.process_file(video, force=True))
                 target = config.output_dir / "sample.zh.srt"
                 self.assertTrue(target.exists())
+                stat = video.stat()
+                pipeline.state.mark_processing(video, stat.st_size, stat.st_mtime_ns)
+                self.assertFalse(pipeline.needs_work(video))
+                self.assertTrue(
+                    pipeline.state.is_success(video, stat.st_size, stat.st_mtime_ns)
+                )
                 target.unlink()
                 asr_calls = E2EHandler.asr_calls
 
