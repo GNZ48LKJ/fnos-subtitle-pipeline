@@ -34,6 +34,17 @@ class StateStore:
             return
         if isinstance(loaded, dict) and isinstance(loaded.get("files"), dict):
             self.data = loaded
+        migrated = False
+        for record in self.data.get("files", {}).values():
+            if (
+                isinstance(record, dict)
+                and record.get("status") == "failed"
+                and "failure_count" not in record
+            ):
+                record["failure_count"] = 1
+                migrated = True
+        if migrated:
+            self._save()
 
     def _save(self) -> None:
         atomic_write_text(
@@ -73,7 +84,28 @@ class StateStore:
         except (TypeError, ValueError):
             return False
 
+    def retries_exhausted(self, file_path: Path, max_retries: int) -> bool:
+        record = self.get(file_path)
+        if not record or record.get("status") != "failed":
+            return False
+        try:
+            failure_count = int(record.get("failure_count", 1))
+        except (TypeError, ValueError):
+            failure_count = 1
+        return failure_count > max(0, max_retries)
+
     def mark_processing(self, file_path: Path, size: int, mtime_ns: int) -> None:
+        previous = self.get(file_path)
+        failure_count = 0
+        if (
+            previous
+            and previous.get("size") == size
+            and previous.get("mtime_ns") == mtime_ns
+        ):
+            try:
+                failure_count = int(previous.get("failure_count", 0))
+            except (TypeError, ValueError):
+                failure_count = 0
         self._set(
             file_path,
             {
@@ -82,6 +114,7 @@ class StateStore:
                 "status": "processing",
                 "updated_at": time.time(),
                 "error": "",
+                "failure_count": failure_count,
             },
         )
 
@@ -111,6 +144,17 @@ class StateStore:
         mtime_ns: int,
         error: str,
     ) -> None:
+        previous = self.get(file_path)
+        failure_count = 1
+        if (
+            previous
+            and previous.get("size") == size
+            and previous.get("mtime_ns") == mtime_ns
+        ):
+            try:
+                failure_count = int(previous.get("failure_count", 0)) + 1
+            except (TypeError, ValueError):
+                failure_count = 1
         self._set(
             file_path,
             {
@@ -119,6 +163,7 @@ class StateStore:
                 "status": "failed",
                 "updated_at": time.time(),
                 "error": error[:4000],
+                "failure_count": failure_count,
             },
         )
 

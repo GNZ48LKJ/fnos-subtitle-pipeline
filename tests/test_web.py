@@ -136,6 +136,23 @@ class WebTests(unittest.TestCase):
         self.assertNotIn("llm-key", text)
         self.assertIn("asr_api_key_set", text)
 
+    def test_multiple_primary_models_are_saved_in_order(self) -> None:
+        self.login()
+        response = self.client.post(
+            "/api/settings",
+            data=json.dumps(
+                {
+                    "llm_models_text": "model-a\nmodel-b\nmodel-c",
+                }
+            ),
+            content_type="application/json",
+            headers={"X-CSRF-Token": self.session_csrf()},
+        )
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        data = response.get_json()["data"]
+        self.assertEqual(data["llm_models"], ["model-a", "model-b", "model-c"])
+        self.assertEqual(data["llm_model"], "model-a")
+
     def test_paths_can_be_changed_and_browsed(self) -> None:
         self.login()
         new_watch = self.root / "new-watch"

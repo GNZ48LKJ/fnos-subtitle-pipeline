@@ -8,7 +8,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from subtitle_pipeline.api import OpenAICompatibleClient
+from subtitle_pipeline.api import ApiError, OpenAICompatibleClient
 from subtitle_pipeline.srt import Cue
 from subtitle_pipeline.translation import TranslationError, Translator
 
@@ -205,6 +205,144 @@ class ApiTranslationTests(unittest.TestCase):
         )
         result = translator.translate([Cue(start=0, end=1, text="Test line")])
         self.assertEqual(result, ["备用译文"])
+
+    def test_empty_content_uses_fallback_model(self) -> None:
+        class EmptyClient:
+            def chat(self, messages, **kwargs):
+                raise ApiError("LLM returned empty content")
+
+        class FallbackClient:
+            def chat(self, messages, **kwargs):
+                return json.dumps({"0": "备用译文"}, ensure_ascii=False)
+
+        translator = Translator(
+            EmptyClient(),
+            model="primary",
+            target_language="简体中文",
+            source_language="English",
+            temperature=0.2,
+            max_tokens=1024,
+            json_mode=True,
+            batch_chars=1000,
+            batch_segments=10,
+            glossary="",
+            fallback_client=FallbackClient(),
+            fallback_model="fallback",
+        )
+        result = translator.translate([Cue(start=0, end=1, text="Test line")])
+        self.assertEqual(result, ["备用译文"])
+
+    def test_content_filter_uses_fallback_model(self) -> None:
+        class FilteredClient:
+            def chat(self, messages, **kwargs):
+                raise ApiError("LLM refused content (finish_reason=content_filter)")
+
+        class FallbackClient:
+            def chat(self, messages, **kwargs):
+                return json.dumps({"0": "备用译文"}, ensure_ascii=False)
+
+        translator = Translator(
+            FilteredClient(),
+            model="primary",
+            target_language="简体中文",
+            source_language="English",
+            temperature=0.2,
+            max_tokens=1024,
+            json_mode=True,
+            batch_chars=1000,
+            batch_segments=10,
+            glossary="",
+            fallback_client=FallbackClient(),
+            fallback_model="fallback",
+        )
+        result = translator.translate([Cue(start=0, end=1, text="Test line")])
+        self.assertEqual(result, ["备用译文"])
+
+    def test_primary_model_chain_tries_next_before_fallback(self) -> None:
+        class ChainClient:
+            def __init__(self):
+                self.models = []
+
+            def chat(self, messages, **kwargs):
+                model = kwargs["model"]
+                self.models.append(model)
+                if model == "primary-a":
+                    raise ApiError("LLM refused content (finish_reason=content_filter)")
+                return json.dumps({"0": "第二主模型译文"}, ensure_ascii=False)
+
+        class FallbackClient:
+            def __init__(self):
+                self.calls = 0
+
+            def chat(self, messages, **kwargs):
+                self.calls += 1
+                return json.dumps({"0": "备用译文"}, ensure_ascii=False)
+
+        client = ChainClient()
+        fallback = FallbackClient()
+        translator = Translator(
+            client,
+            model="primary-a",
+            models=["primary-a", "primary-b"],
+            target_language="简体中文",
+            source_language="English",
+            temperature=0.2,
+            max_tokens=1024,
+            json_mode=True,
+            batch_chars=1000,
+            batch_segments=10,
+            glossary="",
+            fallback_client=fallback,
+            fallback_model="fallback",
+        )
+        result = translator.translate([Cue(start=0, end=1, text="Test line")])
+        self.assertEqual(result, ["第二主模型译文"])
+        self.assertEqual(client.models, ["primary-a", "primary-b"])
+        self.assertEqual(fallback.calls, 0)
+
+    def test_failed_primary_is_not_retried_on_later_batches(self) -> None:
+        class FailingClient:
+            def __init__(self):
+                self.calls = 0
+
+            def chat(self, messages, **kwargs):
+                self.calls += 1
+                raise ApiError("LLM refused content (finish_reason=content_filter)")
+
+        class FallbackClient:
+            def __init__(self):
+                self.calls = 0
+
+            def chat(self, messages, **kwargs):
+                self.calls += 1
+                return json.dumps({"0": "甲", "1": "乙"}, ensure_ascii=False)
+
+        client = FailingClient()
+        fallback = FallbackClient()
+        translator = Translator(
+            client,
+            model="primary",
+            models=["primary"],
+            target_language="简体中文",
+            source_language="English",
+            temperature=0.2,
+            max_tokens=1024,
+            json_mode=True,
+            batch_chars=5,
+            batch_segments=1,
+            glossary="",
+            fallback_client=fallback,
+            fallback_model="fallback",
+        )
+        result = translator.translate(
+            [
+                Cue(start=0, end=1, text="First"),
+                Cue(start=1, end=2, text="Second"),
+            ]
+        )
+        self.assertEqual(result, ["甲", "乙"])
+        self.assertEqual(client.calls, 1)
+        self.assertEqual(fallback.calls, 2)
 
 
 if __name__ == "__main__":

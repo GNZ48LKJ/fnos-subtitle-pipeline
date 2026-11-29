@@ -96,6 +96,7 @@ class Translator:
         client: OpenAICompatibleClient,
         *,
         model: str,
+        models: list[str] | None = None,
         target_language: str,
         source_language: str,
         temperature: float,
@@ -108,7 +109,12 @@ class Translator:
         fallback_model: str = "",
     ) -> None:
         self.client = client
-        self.model = model
+        self.models = list(
+            dict.fromkeys(item.strip() for item in (models or [model]) if item.strip())
+        )
+        if not self.models:
+            raise ValueError("At least one translation model is required")
+        self.model = self.models[0]
         self.target_language = target_language
         self.source_language = source_language
         self.temperature = temperature
@@ -125,6 +131,7 @@ class Translator:
             return []
         batches = self._make_batches(cues)
         translations: list[str] = [""] * len(cues)
+        available_models = list(self.models)
         log.info("Translating %d segments in %d batch(es)", len(cues), len(batches))
         for batch_number, batch in enumerate(batches, start=1):
             log.info(
@@ -134,29 +141,57 @@ class Translator:
                 len(batch),
                 sum(len(cues[index].text) for index in batch),
             )
-            try:
-                batch_translations = self._translate_batch(cues, batch, batch_number)
-            except TranslationError as exc:
-                if (
-                    self.fallback_client is not None
-                    and self.fallback_model
-                ):
-                    log.warning(
-                        "Translation batch %d failed with %s; retrying with fallback %s: %s",
-                        batch_number,
-                        self.model,
-                        self.fallback_model,
-                        exc,
-                    )
+            batch_translations: dict[int, str] | None = None
+            primary_errors: list[str] = []
+            for model in list(available_models):
+                try:
                     batch_translations = self._translate_batch(
                         cues,
                         batch,
                         batch_number,
-                        client=self.fallback_client,
-                        model=self.fallback_model,
+                        model=model,
                     )
+                    break
+                except (TranslationError, ApiError) as exc:
+                    primary_errors.append(f"{model}: {exc}")
+                    log.warning(
+                        "Translation batch %d failed with primary model %s: %s",
+                        batch_number,
+                        model,
+                        exc,
+                    )
+                    if model in available_models:
+                        available_models.remove(model)
+                        log.warning(
+                            "Model %s disabled for the remaining batches of this file",
+                            model,
+                        )
+
+            if batch_translations is None:
+                if self.fallback_client is not None and self.fallback_model:
+                    log.warning(
+                        "All primary models failed for batch %d; retrying with fallback %s",
+                        batch_number,
+                        self.fallback_model,
+                    )
+                    try:
+                        batch_translations = self._translate_batch(
+                            cues,
+                            batch,
+                            batch_number,
+                            client=self.fallback_client,
+                            model=self.fallback_model,
+                        )
+                    except (TranslationError, ApiError) as exc:
+                        raise TranslationError(
+                            "All primary models failed "
+                            f"({'; '.join(primary_errors[:3])}); "
+                            f"fallback {self.fallback_model} failed: {exc}"
+                        ) from exc
                 else:
-                    raise
+                    raise TranslationError(
+                        f"All primary models failed: {'; '.join(primary_errors[:3])}"
+                    )
             for index, text in batch_translations.items():
                 translations[index] = text
 

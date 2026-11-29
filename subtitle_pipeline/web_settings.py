@@ -7,7 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Mapping
 
-from .config import Config
+from .config import Config, parse_model_chain
 from .utils import atomic_write_text
 
 
@@ -49,6 +49,7 @@ _INT_FIELDS = {
     "stable_seconds": "STABLE_SECONDS",
     "scan_interval": "SCAN_INTERVAL",
     "failed_retry_seconds": "FAILED_RETRY_SECONDS",
+    "max_failure_retries": "MAX_FAILURE_RETRIES",
     "api_timeout": "API_TIMEOUT",
     "api_retries": "API_RETRIES",
     "aliyun_poll_timeout": "ALIYUN_POLL_TIMEOUT",
@@ -145,6 +146,17 @@ class SettingsStore:
                 value = value.upper()
             changes[field] = value
 
+        if "LLM_MODELS" in self.overrides:
+            models = parse_model_chain(self.overrides["LLM_MODELS"])
+            if models:
+                changes["llm_models"] = models
+                changes["llm_model"] = models[0]
+        elif "LLM_MODEL" in self.overrides:
+            models = parse_model_chain(self.overrides["LLM_MODEL"])
+            if models:
+                changes["llm_models"] = models
+                changes["llm_model"] = models[0]
+
         for field, env_name in _PATH_FIELDS.items():
             if env_name not in self.overrides:
                 continue
@@ -196,6 +208,26 @@ class SettingsStore:
 
     def save(self, payload: Mapping[str, Any]) -> Config:
         overrides = dict(self.overrides)
+        payload = dict(payload)
+
+        if "llm_models_text" in payload or "llm_models" in payload:
+            raw_models = payload.get("llm_models_text", payload.get("llm_models"))
+            if isinstance(raw_models, list):
+                models = parse_model_chain("\n".join(str(item) for item in raw_models))
+            else:
+                models = parse_model_chain(str(raw_models or ""))
+            if not models:
+                raise ValueError("主模型顺序至少需要一个模型")
+            overrides["LLM_MODELS"] = "\n".join(models)
+            overrides["LLM_MODEL"] = models[0]
+            payload.pop("llm_model", None)
+        elif "llm_model" in payload:
+            models = parse_model_chain(str(payload.get("llm_model") or ""))
+            if not models:
+                raise ValueError("LLM_MODEL 不能为空")
+            overrides["LLM_MODELS"] = models[0]
+            overrides["LLM_MODEL"] = models[0]
+            payload["llm_model"] = models[0]
 
         for field, env_name in _TEXT_FIELDS.items():
             if field in payload:
@@ -303,6 +335,8 @@ class SettingsStore:
             "llm_base_url": config.llm_base_url,
             "llm_api_key_set": bool(config.llm_api_key),
             "llm_model": config.llm_model,
+            "llm_models": list(config.llm_models),
+            "llm_models_text": "\n".join(config.llm_models),
             "llm_fallback_enabled": config.llm_fallback_enabled,
             "llm_fallback_base_url": config.llm_fallback_base_url,
             "llm_fallback_api_key_set": bool(config.llm_fallback_api_key),
@@ -341,6 +375,7 @@ class SettingsStore:
             "scan_interval": config.scan_interval,
             "process_existing": config.process_existing,
             "failed_retry_seconds": config.failed_retry_seconds,
+            "max_failure_retries": config.max_failure_retries,
             "api_timeout": config.api_timeout,
             "api_retries": config.api_retries,
             "log_level": config.log_level,

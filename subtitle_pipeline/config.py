@@ -49,6 +49,17 @@ def _extensions(env: Mapping[str, str], key: str, default: str) -> tuple[str, ..
     return tuple(dict.fromkeys(values))
 
 
+def parse_model_chain(value: str) -> tuple[str, ...]:
+    normalized = value.replace("\r", "\n").replace(",", "\n").replace(";", "\n")
+    return tuple(
+        dict.fromkeys(
+            item.strip()
+            for item in normalized.split("\n")
+            if item.strip()
+        )
+    )
+
+
 @dataclass(frozen=True)
 class Config:
     watch_dir: Path
@@ -62,6 +73,7 @@ class Config:
     scan_interval: int
     process_existing: bool
     failed_retry_seconds: int
+    max_failure_retries: int
     delete_source: bool
     delete_mode: str
     keep_workdir: bool
@@ -82,6 +94,7 @@ class Config:
     llm_base_url: str
     llm_api_key: str
     llm_model: str
+    llm_models: tuple[str, ...]
     llm_temperature: float
     llm_max_tokens: int
     llm_json_mode: bool
@@ -174,6 +187,7 @@ class Config:
             scan_interval=_int(env, "SCAN_INTERVAL", 30),
             process_existing=_bool(env, "PROCESS_EXISTING", True),
             failed_retry_seconds=_int(env, "FAILED_RETRY_SECONDS", 3600),
+            max_failure_retries=_int(env, "MAX_FAILURE_RETRIES", 1),
             delete_source=_bool(env, "DELETE_SOURCE", False),
             delete_mode=_text(env, "DELETE_MODE", "delete").lower(),
             keep_workdir=_bool(env, "KEEP_WORKDIR", False),
@@ -195,7 +209,14 @@ class Config:
             aliyun_poll_interval=_int(env, "ALIYUN_POLL_INTERVAL", 3),
             llm_base_url=(_text(env, "LLM_BASE_URL") or default_base_url).rstrip("/"),
             llm_api_key=_text(env, "LLM_API_KEY") or openai_api_key,
-            llm_model=_text(env, "LLM_MODEL", "deepseek-chat"),
+            llm_model=(
+                llm_models := (
+                    parse_model_chain(_text(env, "LLM_MODELS"))
+                    or parse_model_chain(_text(env, "LLM_MODEL", "deepseek-chat"))
+                    or ("deepseek-chat",)
+                )
+            )[0],
+            llm_models=llm_models,
             llm_temperature=_float(env, "LLM_TEMPERATURE", 0.2),
             llm_max_tokens=_int(env, "LLM_MAX_TOKENS", 4096),
             llm_json_mode=_bool(env, "LLM_JSON_MODE", True),
@@ -274,6 +295,8 @@ class Config:
             raise ValueError("ASR_PROVIDER must be 'openai' or 'aliyun'")
         if not self.llm_model:
             raise ValueError("LLM_MODEL cannot be empty")
+        if not self.llm_models:
+            raise ValueError("LLM_MODELS cannot be empty")
         if not self.llm_fallback_base_url.startswith(("http://", "https://")):
             raise ValueError("LLM_FALLBACK_BASE_URL must start with http:// or https://")
         if self.resegment_max_chars < 20:
@@ -314,6 +337,8 @@ class Config:
             raise ValueError("API_TIMEOUT must be at least 30")
         if self.api_retries < 0:
             raise ValueError("API_RETRIES cannot be negative")
+        if self.max_failure_retries < 0:
+            raise ValueError("MAX_FAILURE_RETRIES cannot be negative")
         if not self.web_host:
             raise ValueError("WEB_HOST cannot be empty")
         if not 1 <= self.web_port <= 65535:
@@ -330,7 +355,7 @@ class Config:
         return (
             f"watch={self.watch_dir} output={self.output_dir} state={self.state_dir} "
             f"asr={self.asr_provider} {self.asr_base_url} ({self.asr_model}) "
-            f"llm={self.llm_base_url} ({self.llm_model}) "
+            f"llm={self.llm_base_url} ({' -> '.join(self.llm_models)}) "
             f"fallback={self.llm_fallback_model or 'off'} "
             f"resegment={self.llm_resegment} prefetch={self.prefetch_next} "
             f"target={self.target_language} delete_source={self.delete_source} "

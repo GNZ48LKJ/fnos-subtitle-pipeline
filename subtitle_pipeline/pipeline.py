@@ -56,6 +56,7 @@ class SubtitlePipeline:
         self.translator = Translator(
             self.llm_client,
             model=config.llm_model,
+            models=list(config.llm_models),
             target_language=config.target_language,
             source_language=config.source_language,
             temperature=config.llm_temperature,
@@ -72,6 +73,7 @@ class SubtitlePipeline:
             self.resegmenter = Resegmenter(
                 self.llm_client,
                 model=config.llm_model,
+                models=list(config.llm_models),
                 max_chars=config.resegment_max_chars,
                 correct_source=config.llm_correct_source,
                 batch_chars=config.translation_batch_chars,
@@ -113,6 +115,8 @@ class SubtitlePipeline:
         outputs_valid = self._outputs_are_valid(outputs)
         if outputs_valid:
             return bool(self.config.delete_source and path.exists())
+        if self.state.retries_exhausted(path, self.config.max_failure_retries):
+            return False
         if self.state.should_wait_after_failure(path, self.config.failed_retry_seconds):
             return False
         return True
@@ -152,6 +156,9 @@ class SubtitlePipeline:
                 if self.config.delete_source:
                     self._delete_source(path)
                 self.state.mark_success(path, stat.st_size, stat.st_mtime_ns, outputs)
+                return False
+            if self.state.retries_exhausted(path, self.config.max_failure_retries):
+                log.debug("Failure retry limit reached: %s", path)
                 return False
             if self.state.should_wait_after_failure(path, self.config.failed_retry_seconds):
                 log.debug("Recent failure, retry cooldown active: %s", path)

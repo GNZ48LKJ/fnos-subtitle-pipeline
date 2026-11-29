@@ -584,7 +584,17 @@
         makeElement("span", `badge ${statusClass(job.status)}`, statusLabel(job.status))
       );
 
-      const stageCell = makeElement("td", "", stageLabel(job.stage));
+      const failureText =
+        job.status === "failed" && job.error
+          ? job.error.replace(/^[A-Za-z]+Error:\s*/, "").trim()
+          : "";
+      const stageText = failureText
+        ? failureText.length > 54
+          ? `${failureText.slice(0, 54)}…`
+          : failureText
+        : stageLabel(job.stage);
+      const stageCell = makeElement("td", "", stageText);
+      if (failureText) stageCell.title = failureText;
       const timeCell = makeElement("td", "", formatTime(job.finished_at || job.started_at || job.created_at));
 
       row.append(fileCell, statusCell, stageCell, timeCell);

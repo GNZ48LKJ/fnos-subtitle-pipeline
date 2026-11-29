@@ -18,6 +18,7 @@ class Resegmenter:
         client: OpenAICompatibleClient,
         *,
         model: str,
+        models: list[str] | None = None,
         max_chars: int,
         correct_source: bool,
         batch_chars: int,
@@ -25,7 +26,12 @@ class Resegmenter:
         fallback_model: str = "",
     ) -> None:
         self.client = client
-        self.model = model
+        self.models = list(
+            dict.fromkeys(item.strip() for item in (models or [model]) if item.strip())
+        )
+        if not self.models:
+            raise ValueError("At least one source correction model is required")
+        self.model = self.models[0]
         self.max_chars = max_chars
         self.correct_source = correct_source
         self.batch_chars = batch_chars
@@ -154,7 +160,8 @@ class Resegmenter:
         return {}
 
     def _attempts(self):
-        yield "primary", self.client, self.model
+        for index, model in enumerate(self.models, start=1):
+            yield f"primary-{index}", self.client, model
         if self.fallback_client is not None and self.fallback_model:
             yield "fallback", self.fallback_client, self.fallback_model
 

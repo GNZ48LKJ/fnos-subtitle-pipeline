@@ -508,17 +508,36 @@ def create_app(config: Config, *, start_worker: bool = True) -> Flask:
     def api_test_llm() -> Any:
         try:
             current = store.effective_config()
-            reply = _probe_llm(
-                base_url=current.llm_base_url,
-                api_key=current.llm_api_key,
-                timeout=min(current.api_timeout, 90),
-                model=current.llm_model,
-            )
+            results = []
+            for model in current.llm_models:
+                try:
+                    reply = _probe_llm(
+                        base_url=current.llm_base_url,
+                        api_key=current.llm_api_key,
+                        timeout=min(current.api_timeout, 90),
+                        model=model,
+                    )
+                    results.append(
+                        {"model": model, "ok": True, "message": reply[:120]}
+                    )
+                except Exception as exc:
+                    results.append(
+                        {"model": model, "ok": False, "message": str(exc)[:240]}
+                    )
+            working = [item for item in results if item["ok"]]
+            if not working:
+                detail = "；".join(
+                    f"{item['model']}: {item['message']}" for item in results
+                )
+                return _json_error(f"主 LLM 全部失败：{detail}", 502)
             return jsonify(
                 {
                     "ok": True,
-                    "message": reply[:200],
-                    "model": current.llm_model,
+                    "message": "；".join(
+                        f"{item['model']}: {item['message']}" for item in results
+                    ),
+                    "model": working[0]["model"],
+                    "models": results,
                 }
             )
         except Exception as exc:

@@ -89,7 +89,7 @@
               <tr>
                 <th>文件</th>
                 <th>状态</th>
-                <th>阶段</th>
+                <th>阶段 / 原因</th>
                 <th>时间</th>
               </tr>
             </thead>
@@ -146,7 +146,7 @@
         <div class="meta-item"><span>监听目录</span><code>{{ settings.watch_dir }}</code></div>
         <div class="meta-item"><span>输出目录</span><code>{{ settings.output_dir }}</code></div>
         <div class="meta-item"><span>ASR</span><code>{{ settings.asr_model }}</code></div>
-        <div class="meta-item"><span>翻译模型</span><code>{{ settings.llm_model }}</code></div>
+        <div class="meta-item"><span>翻译模型</span><code>{{ settings.llm_models|join(" → ") }}</code></div>
         <div class="meta-item"><span>删源</span><code>{{ "开启" if settings.delete_source else "关闭" }}</code></div>
         <div class="meta-item"><span>扫描间隔</span><code>{{ settings.scan_interval }}s</code></div>
       </div>

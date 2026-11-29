@@ -151,9 +151,10 @@
           <span>LLM Base URL</span>
           <input class="input" name="llm_base_url" value="{{ settings.llm_base_url }}" required>
         </label>
-        <label class="field">
-          <span>模型</span>
-          <input class="input" name="llm_model" value="{{ settings.llm_model }}" required>
+        <label class="field field-wide">
+          <span>主模型顺序（每行一个）</span>
+          <textarea class="input textarea" name="llm_models_text" rows="3" required>{{ settings.llm_models_text }}</textarea>
+          <small>按从上到下顺序尝试；当前模型拒绝、空响应或失败时切到下一个，全部失败后再使用备用模型。</small>
         </label>
         <label class="field">
           <span>目标语言</span>
@@ -267,6 +268,11 @@
         <label class="field">
           <span>失败重试间隔秒数</span>
           <input class="input" type="number" name="failed_retry_seconds" value="{{ settings.failed_retry_seconds }}" min="0">
+        </label>
+        <label class="field">
+          <span>失败最多自动重试次数</span>
+          <input class="input" type="number" name="max_failure_retries" value="{{ settings.max_failure_retries }}" min="0">
+          <small>0 = 不自动重试；1 = 首次失败后再试一次，之后停止。</small>
         </label>
         <label class="field">
           <span>删除方式</span>

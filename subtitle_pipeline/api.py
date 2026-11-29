@@ -374,7 +374,14 @@ class OpenAICompatibleClient:
         choices = payload.get("choices") if isinstance(payload, dict) else None
         if not choices:
             raise ApiError("LLM response has no choices")
-        message = choices[0].get("message") or {}
+        choice = choices[0]
+        message = choice.get("message") or {}
+        finish_reason = choice.get("finish_reason")
+        refusal = message.get("refusal")
+        if finish_reason == "content_filter":
+            raise ApiError("LLM refused content (finish_reason=content_filter)")
+        if isinstance(refusal, str) and refusal.strip():
+            raise ApiError(f"LLM refused content: {refusal.strip()[:240]}")
         content = message.get("content")
         if isinstance(content, list):
             parts: list[str] = []
@@ -385,7 +392,14 @@ class OpenAICompatibleClient:
                     parts.append(part)
             content = "".join(parts)
         if not isinstance(content, str) or not content.strip():
-            raise ApiError("LLM returned empty content")
+            reasoning = message.get("reasoning_content")
+            details = []
+            if finish_reason:
+                details.append(f"finish_reason={finish_reason}")
+            if isinstance(reasoning, str) and reasoning.strip():
+                details.append("only reasoning_content returned")
+            suffix = f" ({', '.join(details)})" if details else ""
+            raise ApiError(f"LLM returned empty content{suffix}")
         return content.strip()
 
     @staticmethod
