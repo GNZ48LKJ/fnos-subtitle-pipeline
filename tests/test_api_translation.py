@@ -344,6 +344,43 @@ class ApiTranslationTests(unittest.TestCase):
         self.assertEqual(client.calls, 1)
         self.assertEqual(fallback.calls, 2)
 
+    def test_failed_batch_is_split_and_retried(self) -> None:
+        class FailingClient:
+            def chat(self, messages, **kwargs):
+                raise ApiError("LLM refused content (finish_reason=content_filter)")
+
+        class SplittingFallback:
+            def chat(self, messages, **kwargs):
+                prompt = messages[-1]["content"]
+                segments = json.loads(prompt.split("Segments to translate:\n", 1)[1])
+                if len(segments) > 1:
+                    return "not json"
+                identifier = str(segments[0]["id"])
+                return json.dumps({identifier: f"译文{identifier}"}, ensure_ascii=False)
+
+        translator = Translator(
+            FailingClient(),
+            model="primary",
+            models=["primary"],
+            target_language="简体中文",
+            source_language="English",
+            temperature=0.2,
+            max_tokens=1024,
+            json_mode=True,
+            batch_chars=1000,
+            batch_segments=2,
+            glossary="",
+            fallback_client=SplittingFallback(),
+            fallback_model="fallback",
+        )
+        result = translator.translate(
+            [
+                Cue(start=0, end=1, text="First"),
+                Cue(start=1, end=2, text="Second"),
+            ]
+        )
+        self.assertEqual(result, ["译文0", "译文1"])
+
 
 if __name__ == "__main__":
     unittest.main()

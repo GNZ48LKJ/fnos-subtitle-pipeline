@@ -141,57 +141,12 @@ class Translator:
                 len(batch),
                 sum(len(cues[index].text) for index in batch),
             )
-            batch_translations: dict[int, str] | None = None
-            primary_errors: list[str] = []
-            for model in list(available_models):
-                try:
-                    batch_translations = self._translate_batch(
-                        cues,
-                        batch,
-                        batch_number,
-                        model=model,
-                    )
-                    break
-                except (TranslationError, ApiError) as exc:
-                    primary_errors.append(f"{model}: {exc}")
-                    log.warning(
-                        "Translation batch %d failed with primary model %s: %s",
-                        batch_number,
-                        model,
-                        exc,
-                    )
-                    if model in available_models:
-                        available_models.remove(model)
-                        log.warning(
-                            "Model %s disabled for the remaining batches of this file",
-                            model,
-                        )
-
-            if batch_translations is None:
-                if self.fallback_client is not None and self.fallback_model:
-                    log.warning(
-                        "All primary models failed for batch %d; retrying with fallback %s",
-                        batch_number,
-                        self.fallback_model,
-                    )
-                    try:
-                        batch_translations = self._translate_batch(
-                            cues,
-                            batch,
-                            batch_number,
-                            client=self.fallback_client,
-                            model=self.fallback_model,
-                        )
-                    except (TranslationError, ApiError) as exc:
-                        raise TranslationError(
-                            "All primary models failed "
-                            f"({'; '.join(primary_errors[:3])}); "
-                            f"fallback {self.fallback_model} failed: {exc}"
-                        ) from exc
-                else:
-                    raise TranslationError(
-                        f"All primary models failed: {'; '.join(primary_errors[:3])}"
-                    )
+            batch_translations = self._translate_with_split(
+                cues,
+                batch,
+                batch_number,
+                available_models,
+            )
             for index, text in batch_translations.items():
                 translations[index] = text
 
@@ -199,6 +154,115 @@ class Translator:
         if missing:
             raise TranslationError(f"Translation missing for {len(missing)} segment(s)")
         return translations
+
+    def _translate_with_split(
+        self,
+        cues: list[Cue],
+        indexes: list[int],
+        batch_number: int,
+        available_models: list[str],
+        depth: int = 0,
+    ) -> dict[int, str]:
+        try:
+            return self._translate_model_chain(
+                cues,
+                indexes,
+                batch_number,
+                available_models,
+            )
+        except (TranslationError, ApiError) as exc:
+            if len(indexes) <= 1 or depth >= 5:
+                raise
+            midpoint = len(indexes) // 2
+            left_indexes = indexes[:midpoint]
+            right_indexes = indexes[midpoint:]
+            log.warning(
+                "Batch %d failed with %d segments; splitting into %d + %d and retrying: %s",
+                batch_number,
+                len(indexes),
+                len(left_indexes),
+                len(right_indexes),
+                exc,
+            )
+            left = self._translate_with_split(
+                cues,
+                left_indexes,
+                batch_number,
+                available_models,
+                depth + 1,
+            )
+            right = self._translate_with_split(
+                cues,
+                right_indexes,
+                batch_number,
+                available_models,
+                depth + 1,
+            )
+            return {**left, **right}
+
+    def _translate_model_chain(
+        self,
+        cues: list[Cue],
+        indexes: list[int],
+        batch_number: int,
+        available_models: list[str],
+    ) -> dict[int, str]:
+        primary_errors: list[str] = []
+        for model in list(available_models):
+            try:
+                return self._translate_batch(
+                    cues,
+                    indexes,
+                    batch_number,
+                    model=model,
+                )
+            except (TranslationError, ApiError) as exc:
+                primary_errors.append(f"{model}: {exc}")
+                log.warning(
+                    "Translation batch %d failed with primary model %s: %s",
+                    batch_number,
+                    model,
+                    exc,
+                )
+                if model in available_models:
+                    available_models.remove(model)
+                    log.warning(
+                        "Model %s disabled for the remaining batches of this file",
+                        model,
+                    )
+
+        if self.fallback_client is not None and self.fallback_model:
+            log.warning(
+                "All primary models failed for batch %d; retrying with fallback %s",
+                batch_number,
+                self.fallback_model,
+            )
+            try:
+                return self._translate_batch(
+                    cues,
+                    indexes,
+                    batch_number,
+                    client=self.fallback_client,
+                    model=self.fallback_model,
+                )
+            except (TranslationError, ApiError) as exc:
+                primary_detail = (
+                    "; ".join(primary_errors[:3])
+                    if primary_errors
+                    else "all primary models were disabled after earlier failures"
+                )
+                raise TranslationError(
+                    "All primary models failed "
+                    f"({primary_detail}); "
+                    f"fallback {self.fallback_model} failed: {exc}"
+                ) from exc
+
+        primary_detail = (
+            "; ".join(primary_errors[:3])
+            if primary_errors
+            else "all primary models were disabled after earlier failures"
+        )
+        raise TranslationError(f"All primary models failed: {primary_detail}")
 
     def _make_batches(self, cues: list[Cue]) -> list[list[int]]:
         batches: list[list[int]] = []

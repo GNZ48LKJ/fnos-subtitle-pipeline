@@ -605,7 +605,7 @@
   async function loadJobs() {
     if (!document.getElementById("jobs-body")) return;
     try {
-      renderJobs(await api("/api/jobs?limit=20"));
+      renderJobs(await api("/api/jobs?limit=100"));
     } catch (error) {
       showToast(error.message, true);
     }

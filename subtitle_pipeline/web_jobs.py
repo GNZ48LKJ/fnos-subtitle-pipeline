@@ -31,12 +31,20 @@ class Job:
 
 
 class JobManager:
-    def __init__(self, state_dir: Path, *, max_jobs: int = 200) -> None:
+    def __init__(
+        self,
+        state_dir: Path,
+        *,
+        max_jobs: int = 200,
+        success_retention_days: int = 7,
+    ) -> None:
         self.path = state_dir / "web-jobs.json"
         self.max_jobs = max_jobs
+        self.success_retention_seconds = max(1, success_retention_days) * 86400
         self.lock = threading.RLock()
         self.jobs: OrderedDict[str, Job] = OrderedDict()
         self._load()
+        self._prune_success_history()
 
     def _load(self) -> None:
         if not self.path.exists():
@@ -78,6 +86,7 @@ class JobManager:
 
     def create(self, path: Path, size: int) -> Job:
         with self.lock:
+            self._prune_success_history()
             job = Job(
                 id=uuid.uuid4().hex[:12],
                 path=str(path),
@@ -127,6 +136,7 @@ class JobManager:
 
     def list(self, limit: int = 50) -> list[dict[str, Any]]:
         with self.lock:
+            self._prune_success_history()
             jobs = sorted(self.jobs.values(), key=lambda job: job.created_at, reverse=True)
             return [job.as_dict() for job in jobs[:limit]]
 
@@ -139,6 +149,7 @@ class JobManager:
 
     def counts(self) -> dict[str, int]:
         with self.lock:
+            self._prune_success_history()
             result = {"queued": 0, "processing": 0, "success": 0, "failed": 0, "skipped": 0}
             for job in self.jobs.values():
                 result[job.status] = result.get(job.status, 0) + 1
@@ -150,3 +161,17 @@ class JobManager:
             if self.jobs[oldest_id].status == "processing":
                 break
             self.jobs.pop(oldest_id, None)
+
+    def _prune_success_history(self) -> None:
+        cutoff = time.time() - self.success_retention_seconds
+        expired = [
+            job_id
+            for job_id, job in self.jobs.items()
+            if job.status == "success"
+            and (job.finished_at or job.created_at) < cutoff
+        ]
+        if not expired:
+            return
+        for job_id in expired:
+            self.jobs.pop(job_id, None)
+        self._save()
