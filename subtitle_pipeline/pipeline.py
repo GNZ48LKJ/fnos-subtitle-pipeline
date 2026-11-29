@@ -116,6 +116,12 @@ class SubtitlePipeline:
         outputs_valid = self._outputs_are_valid(outputs)
         if outputs_valid:
             return bool(self.config.delete_source and path.exists())
+        if self.state.is_success(path, stat.st_size, stat.st_mtime_ns):
+            log.info(
+                "State is already successful; skipping automatic reprocess: %s",
+                path,
+            )
+            return False
         if self.state.retries_exhausted(path, self.config.max_failure_retries):
             return False
         if self.state.should_wait_after_failure(path, self.config.failed_retry_seconds):
@@ -157,6 +163,13 @@ class SubtitlePipeline:
                 if self.config.delete_source:
                     self._delete_source(path)
                 self.state.mark_success(path, stat.st_size, stat.st_mtime_ns, outputs)
+                return False
+            if self.state.is_success(path, stat.st_size, stat.st_mtime_ns):
+                log.info(
+                    "Successful state exists with missing/invalid outputs; "
+                    "skip automatic reprocess (manual processing can force it): %s",
+                    path,
+                )
                 return False
             if self.state.retries_exhausted(path, self.config.max_failure_retries):
                 log.debug("Failure retry limit reached: %s", path)

@@ -208,6 +208,33 @@ class PipelineE2ETests(unittest.TestCase):
             self.assertTrue((config.output_dir / "sample.zh.srt").exists())
             self.assertFalse((config.output_dir / "sample.bilingual.srt").exists())
 
+    def test_success_state_prevents_automatic_reprocess(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = build_config(
+                self.base_url,
+                root,
+                delete_source=False,
+                output_mode="target_only",
+            )
+            video = config.watch_dir / "sample.mp4"
+            config.watch_dir.mkdir(parents=True)
+            make_test_video(video)
+
+            pipeline = SubtitlePipeline(config)
+            try:
+                self.assertTrue(pipeline.process_file(video, force=True))
+                target = config.output_dir / "sample.zh.srt"
+                self.assertTrue(target.exists())
+                target.unlink()
+                asr_calls = E2EHandler.asr_calls
+
+                self.assertFalse(pipeline.needs_work(video))
+                self.assertFalse(pipeline.process_file(video))
+                self.assertEqual(E2EHandler.asr_calls, asr_calls)
+            finally:
+                pipeline.close()
+
     def test_translation_retry_reuses_asr_cache(self) -> None:
         E2EHandler.chat_fail = True
         with tempfile.TemporaryDirectory() as tmp:
