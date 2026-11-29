@@ -105,6 +105,7 @@ class Translator:
         batch_chars: int,
         batch_segments: int,
         glossary: str,
+        max_skipped_segments: int = 0,
         fallback_client: OpenAICompatibleClient | None = None,
         fallback_model: str = "",
     ) -> None:
@@ -123,6 +124,7 @@ class Translator:
         self.batch_chars = batch_chars
         self.batch_segments = batch_segments
         self.glossary = glossary
+        self.max_skipped_segments = max(0, int(max_skipped_segments))
         self.fallback_client = fallback_client
         self.fallback_model = fallback_model
 
@@ -132,6 +134,7 @@ class Translator:
         batches = self._make_batches(cues)
         translations: list[str] = [""] * len(cues)
         available_models = list(self.models)
+        skipped_indexes: list[int] = []
         log.info("Translating %d segments in %d batch(es)", len(cues), len(batches))
         for batch_number, batch in enumerate(batches, start=1):
             log.info(
@@ -146,13 +149,23 @@ class Translator:
                 batch,
                 batch_number,
                 available_models,
+                skipped_indexes,
             )
             for index, text in batch_translations.items():
                 translations[index] = text
 
-        missing = [index for index, text in enumerate(translations) if not text.strip()]
+        missing = [
+            index
+            for index, text in enumerate(translations)
+            if not text.strip() and index not in skipped_indexes
+        ]
         if missing:
             raise TranslationError(f"Translation missing for {len(missing)} segment(s)")
+        if skipped_indexes:
+            log.warning(
+                "Skipped %d subtitle segment(s) after all configured models refused them",
+                len(skipped_indexes),
+            )
         return translations
 
     def _translate_with_split(
@@ -161,6 +174,7 @@ class Translator:
         indexes: list[int],
         batch_number: int,
         available_models: list[str],
+        skipped_indexes: list[int],
         depth: int = 0,
     ) -> dict[int, str]:
         try:
@@ -171,7 +185,24 @@ class Translator:
                 available_models,
             )
         except (TranslationError, ApiError) as exc:
-            if len(indexes) <= 1 or depth >= 5:
+            if len(indexes) <= 1:
+                index = indexes[0]
+                if index not in skipped_indexes:
+                    skipped_indexes.append(index)
+                if len(skipped_indexes) > self.max_skipped_segments:
+                    if self.max_skipped_segments == 0:
+                        raise exc
+                    raise TranslationError(
+                        "Too many subtitle segments failed "
+                        f"({len(skipped_indexes)} > {self.max_skipped_segments})"
+                    ) from exc
+                log.warning(
+                    "Skipping segment %d after all models failed: %s",
+                    index,
+                    exc,
+                )
+                return {}
+            if depth >= 5:
                 raise
             midpoint = len(indexes) // 2
             left_indexes = indexes[:midpoint]
@@ -189,6 +220,7 @@ class Translator:
                 left_indexes,
                 batch_number,
                 available_models,
+                skipped_indexes,
                 depth + 1,
             )
             right = self._translate_with_split(
@@ -196,6 +228,7 @@ class Translator:
                 right_indexes,
                 batch_number,
                 available_models,
+                skipped_indexes,
                 depth + 1,
             )
             return {**left, **right}

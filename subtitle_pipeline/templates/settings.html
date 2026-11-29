@@ -217,6 +217,11 @@
           <input class="input" type="number" name="translation_batch_segments" value="{{ settings.translation_batch_segments }}" min="1">
         </label>
         <label class="field">
+          <span>最多允许跳过失败字幕</span>
+          <input class="input" type="number" name="max_skipped_segments" value="{{ settings.max_skipped_segments }}" min="0">
+          <small>默认 5：最多跳过 5 条审核失败字幕，第 6 条失败才终止整份翻译。</small>
+        </label>
+        <label class="field">
           <span>断句长度阈值</span>
           <input class="input" type="number" name="resegment_max_chars" value="{{ settings.resegment_max_chars }}" min="20">
         </label>

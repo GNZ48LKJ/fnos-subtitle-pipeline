@@ -65,6 +65,7 @@ class SubtitlePipeline:
             batch_chars=config.translation_batch_chars,
             batch_segments=config.translation_batch_segments,
             glossary=config.translation_glossary,
+            max_skipped_segments=config.max_skipped_segments,
             fallback_client=self.llm_fallback_client,
             fallback_model=config.llm_fallback_model,
         )
@@ -242,9 +243,20 @@ class SubtitlePipeline:
             translations = self.translator.translate(cues)
             for cue, translated in zip(cues, translations):
                 cue.translation = translated
+            skipped = sum(1 for translated in translations if not translated.strip())
+            if skipped:
+                log.warning(
+                    "Translated %d of %d cues; skipped %d rejected cue(s)",
+                    len(cues) - skipped,
+                    len(cues),
+                    skipped,
+                )
+            translated_cues = [cue for cue in cues if cue.translation.strip()]
+            if not translated_cues:
+                raise PipelineError("No translated subtitle cues remained")
 
             self._emit("writing", outputs=len(outputs))
-            self._write_outputs(cues, path, outputs)
+            self._write_outputs(translated_cues, path, outputs)
             log.info("Subtitles written: %s", ", ".join(str(output) for output in outputs))
 
             if self.config.delete_source:

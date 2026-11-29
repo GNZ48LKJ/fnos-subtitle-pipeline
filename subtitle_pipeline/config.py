@@ -117,6 +117,7 @@ class Config:
     output_mode: str
     translation_batch_chars: int
     translation_batch_segments: int
+    max_skipped_segments: int
     translation_glossary: str
     wrap_translation_chars: int
     wrap_source_chars: int
@@ -259,6 +260,7 @@ class Config:
             ),
             translation_batch_chars=_int(env, "TRANSLATION_BATCH_CHARS", 2500),
             translation_batch_segments=_int(env, "TRANSLATION_BATCH_SEGMENTS", 80),
+            max_skipped_segments=_int(env, "MAX_SKIPPED_SEGMENTS", 5),
             translation_glossary=_text(env, "TRANSLATION_GLOSSARY"),
             wrap_translation_chars=_int(env, "WRAP_TRANSLATION_CHARS", 24),
             wrap_source_chars=_int(env, "WRAP_SOURCE_CHARS", 42),
@@ -329,6 +331,8 @@ class Config:
             raise ValueError("TRANSLATION_BATCH_CHARS must be at least 200")
         if self.translation_batch_segments < 1:
             raise ValueError("TRANSLATION_BATCH_SEGMENTS must be at least 1")
+        if self.max_skipped_segments < 0:
+            raise ValueError("MAX_SKIPPED_SEGMENTS cannot be negative")
         if self.llm_max_tokens < 256:
             raise ValueError("LLM_MAX_TOKENS must be at least 256")
         if self.wrap_translation_chars < 8 or self.wrap_source_chars < 8:

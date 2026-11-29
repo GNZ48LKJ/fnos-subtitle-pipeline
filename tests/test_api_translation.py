@@ -381,6 +381,77 @@ class ApiTranslationTests(unittest.TestCase):
         )
         self.assertEqual(result, ["译文0", "译文1"])
 
+    def test_small_number_of_rejected_segments_are_skipped(self) -> None:
+        class FailingClient:
+            def chat(self, messages, **kwargs):
+                raise ApiError("LLM refused content (finish_reason=content_filter)")
+
+        class PartialFallback:
+            def chat(self, messages, **kwargs):
+                prompt = messages[-1]["content"]
+                segments = json.loads(prompt.split("Segments to translate:\n", 1)[1])
+                identifier = str(segments[0]["id"])
+                if identifier == "1":
+                    return "not json"
+                return json.dumps({identifier: "译文0"}, ensure_ascii=False)
+
+        translator = Translator(
+            FailingClient(),
+            model="primary",
+            models=["primary"],
+            target_language="简体中文",
+            source_language="English",
+            temperature=0.2,
+            max_tokens=1024,
+            json_mode=True,
+            batch_chars=1000,
+            batch_segments=1,
+            glossary="",
+            max_skipped_segments=5,
+            fallback_client=PartialFallback(),
+            fallback_model="fallback",
+        )
+        result = translator.translate(
+            [
+                Cue(start=0, end=1, text="First"),
+                Cue(start=1, end=2, text="Second"),
+            ]
+        )
+        self.assertEqual(result, ["译文0", ""])
+
+    def test_six_rejected_segments_fail_the_file(self) -> None:
+        class FailingClient:
+            def chat(self, messages, **kwargs):
+                raise ApiError("LLM refused content (finish_reason=content_filter)")
+
+        class InvalidFallback:
+            def chat(self, messages, **kwargs):
+                return "not json"
+
+        translator = Translator(
+            FailingClient(),
+            model="primary",
+            models=["primary"],
+            target_language="简体中文",
+            source_language="English",
+            temperature=0.2,
+            max_tokens=1024,
+            json_mode=True,
+            batch_chars=1000,
+            batch_segments=1,
+            glossary="",
+            max_skipped_segments=5,
+            fallback_client=InvalidFallback(),
+            fallback_model="fallback",
+        )
+        with self.assertRaises(TranslationError):
+            translator.translate(
+                [
+                    Cue(start=index, end=index + 1, text=f"Line {index}")
+                    for index in range(6)
+                ]
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
