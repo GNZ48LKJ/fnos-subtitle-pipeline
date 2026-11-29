@@ -10,7 +10,7 @@ from subtitle_pipeline.web_jobs import JobManager
 
 
 class JobHistoryTests(unittest.TestCase):
-    def test_success_history_expires_but_failures_remain(self) -> None:
+    def test_finished_history_expires_after_seven_days(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             state_dir = Path(tmp)
             now = time.time()
@@ -45,6 +45,16 @@ class JobHistoryTests(unittest.TestCase):
                     "created_at": now - 30 * 86400,
                     "finished_at": now - 30 * 86400,
                 },
+                {
+                    "id": "new-failed",
+                    "path": "/videos/new-failed.mp4",
+                    "filename": "new-failed.mp4",
+                    "size": 1,
+                    "status": "failed",
+                    "stage": "failed",
+                    "created_at": now - 3600,
+                    "finished_at": now - 3600,
+                },
             ]
             (state_dir / "web-jobs.json").write_text(
                 json.dumps(payload),
@@ -54,13 +64,14 @@ class JobHistoryTests(unittest.TestCase):
             manager = JobManager(state_dir)
             ids = {job["id"] for job in manager.list(10)}
             self.assertNotIn("old-success", ids)
+            self.assertNotIn("old-failed", ids)
             self.assertIn("new-success", ids)
-            self.assertIn("old-failed", ids)
+            self.assertIn("new-failed", ids)
 
             saved = json.loads((state_dir / "web-jobs.json").read_text(encoding="utf-8"))
             self.assertEqual(
                 {job["id"] for job in saved},
-                {"new-success", "old-failed"},
+                {"new-success", "new-failed"},
             )
 
 
