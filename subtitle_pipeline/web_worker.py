@@ -31,6 +31,7 @@ class Worker:
         self._current_job_id: str | None = None
         self._last_scan = 0.0
         self._scan_requested = True
+        self._scan_pending = 0
         self._pending_config: Config | None = None
         self._config_error = ""
 
@@ -118,6 +119,9 @@ class Worker:
         with self.lock:
             current = self.jobs.get(self._current_job_id)
             thread_alive = bool(self._thread and self._thread.is_alive())
+            counts = self.jobs.counts()
+            pending = self._scan_pending
+            counts["queued"] = counts.get("queued", 0) + pending
             return {
                 "running": thread_alive,
                 "paused": self._paused,
@@ -127,8 +131,9 @@ class Worker:
                 "watch_dir": str(self.config.watch_dir),
                 "output_dir": str(self.config.output_dir),
                 "delete_source": self.config.delete_source,
-                "queue_size": self._manual_queue.qsize(),
-                "counts": self.jobs.counts(),
+                "queue_size": self._manual_queue.qsize() + pending,
+                "scan_pending": pending,
+                "counts": counts,
                 "config_error": self._config_error,
                 "server_time": time.time(),
             }
@@ -145,6 +150,7 @@ class Worker:
             old_pipeline.close()
         self._last_scan = 0.0
         self._scan_requested = True
+        self._scan_pending = 0
         log.info("Worker loaded configuration for %s", config.watch_dir)
 
     def _loop(self) -> None:
@@ -206,22 +212,31 @@ class Worker:
                                 work_candidates.append(candidate)
                         except Exception:
                             log.exception("Could not evaluate %s", candidate)
-                    for index, candidate in enumerate(work_candidates):
+                    with self.lock:
+                        self._scan_pending = len(work_candidates)
+                    if work_candidates:
+                        log.info("Scan queued %d file(s) for processing", len(work_candidates))
+                    try:
+                        for index, candidate in enumerate(work_candidates):
+                            with self.lock:
+                                paused = self._paused
+                                self._scan_pending = len(work_candidates) - index - 1
+                            if self._stop_event.is_set() or paused:
+                                break
+                            next_path = (
+                                work_candidates[index + 1]
+                                if index + 1 < len(work_candidates)
+                                else None
+                            )
+                            self._process(
+                                candidate,
+                                None,
+                                force=False,
+                                prefetch_path=next_path,
+                            )
+                    finally:
                         with self.lock:
-                            paused = self._paused
-                        if self._stop_event.is_set() or paused:
-                            break
-                        next_path = (
-                            work_candidates[index + 1]
-                            if index + 1 < len(work_candidates)
-                            else None
-                        )
-                        self._process(
-                            candidate,
-                            None,
-                            force=False,
-                            prefetch_path=next_path,
-                        )
+                            self._scan_pending = 0
                     continue
 
                 self._wake_event.wait(1.0)
